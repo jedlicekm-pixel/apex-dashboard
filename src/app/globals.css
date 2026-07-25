@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+
+    /* Dark is the default look. Light tokens kept for completeness. */
+    --background: 225 14% 96%;
+    --foreground: 225 16% 12%;
+    --surface: 0 0% 100%;
+    --surface-muted: 225 14% 94%;
+    --surface-elevated: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: 225 16% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 225 16% 12%;
+    --primary: 244 75% 59%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 225 14% 92%;
+    --secondary-foreground: 225 16% 16%;
+    --muted: 225 14% 92%;
+    --muted-foreground: 225 8% 42%;
+    --accent: 244 75% 59%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 40%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 38 30% 12%;
+    --border: 225 14% 88%;
+    --input: 225 14% 86%;
+    --ring: 244 75% 59%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 230 20% 6%;
+    --foreground: 220 20% 92%;
+    --surface: 228 18% 9%;
+    --surface-muted: 228 16% 12%;
+    --surface-elevated: 228 16% 13%;
+    --card: 228 18% 9.5%;
+    --card-foreground: 220 20% 92%;
+    --popover: 228 20% 10%;
+    --popover-foreground: 220 20% 92%;
+    --primary: 245 80% 66%;
+    --primary-foreground: 240 60% 99%;
+    --secondary: 228 14% 16%;
+    --secondary-foreground: 220 18% 88%;
+    --muted: 228 14% 15%;
+    --muted-foreground: 222 12% 58%;
+    --accent: 245 80% 66%;
+    --accent-foreground: 240 60% 99%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 58% 48%;
+    --success-foreground: 150 60% 8%;
+    --warning: 38 95% 58%;
+    --warning-foreground: 38 60% 10%;
+    --border: 228 14% 17%;
+    --input: 228 14% 19%;
+    --ring: 245 80% 66%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+  }
+
+  /* Ambient gradient backdrop for the dark shell */
+  .dark body {
+    background-image:
+      radial-gradient(1200px 600px at 12% -10%, hsl(245 80% 18% / 0.35), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, hsl(280 70% 16% / 0.25), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-surface/70 backdrop-blur-xl backdrop-saturate-150;
+    border: 1px solid hsl(var(--border) / 0.8);
+  }
+
+  .panel {
+    @apply rounded-xl border border-border bg-card shadow-[0_1px_0_0_hsl(0_0%_100%/0.03)_inset,0_8px_30px_-12px_hsl(230_40%_2%/0.6)];
+  }
+
+  .kpi-spark {
+    mask-image: linear-gradient(to top, transparent, black 40%);
+  }
+
+  .grid-cell-focus {
+    @apply outline outline-2 -outline-offset-2 outline-primary;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Thin custom scrollbars for a desktop-app feel */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.25);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.45);
+  background-clip: content-box;
+}

@@ -1,0 +1,974 @@
+[
+{
+"key": "Asko-Nabytek.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Battex.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Enori.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "EndorphinRepublic.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Eureko.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Bagalio.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Azfishing.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Avita.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Amazfit.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "ambeauty.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Bagmaster.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Battery.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://guiltywines.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.mitolight.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.2glipov.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://zazijnebe.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "AutoMedik.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://hevisleep.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Apetitos.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Artofhome.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Alensa.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Ahifi.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "AhmadTea.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Ajshop.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Akinu.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.global-sport.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.fotoskoda.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.mobilprovas.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "vmfashion.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.parfumsseasons.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.baby-centrum.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.rockpoint.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "metalshop.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "prodoshop.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://krteckem.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "goldeligius.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.eparfem.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.oaza.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.pneusoukup.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.megapixel.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "eroute.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://tbgames.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "explosivo.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "Agbeauty.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "crystalpooleshop.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.vasepneumatiky.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "john-king.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "elektropankrac.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "knihy-zabrana.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.potreby-kancelarske.eu/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "autodily-de.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.vsechnoskladem.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "smer-zdravi.cz",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "https://www.mobilmajak.cz/",
+"pipeline": "NEZVEDÁ"
+},
+{
+"key": "AntikAvion.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Artmie.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "EuroNaradi.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Evona.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Exterio.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Aurio.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "http://mtbiker.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Econea.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Elisdesign.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Elenys.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Elega.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.libristo.cz/cs",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.technikcentrum.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.rajhracky.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.electronic-star.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Armyshop.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.fakopa.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://vestiscz.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://gymbeam.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.exisport.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.palmknihy.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "extra-shop.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Amix-store.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Baagl.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "BabyMall.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Bambule.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Barebarics.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.reslshop.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.carpeteria.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Aurapol.com",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Alkohol.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "AHProfi.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "AJprodukty.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.boatpark.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "AjemFIT.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Activa.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "AEG.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "AgatinSvet.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Ariete.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Aranys.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Albi.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://propostele.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.vaschovatel.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.outdoormarket.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "detske-boty.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.smartelektro.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.chytraopicka.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.dum-dilna.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "promertech.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.elvin.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.lidovalekarna.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.goleto.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.morekostek.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.4camping.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "ferwer.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "darkoviny.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.mojelekarna.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.mj-krasazdravi.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "eyerim.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.luxor.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "www.alfabetmobil.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://elektrourbanek.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "darky.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.brasty.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kutil.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.parys.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.nazuby.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.hellocomp.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.happyzoo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.bikero.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.skiandbike.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.alukola.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.ecigareta-marion.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "www.originalnipneu.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.nejenpneu.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.gsm-market.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.bezvavlasy.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.pneuboss.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.elektrochram.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.exkalibr.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.senesi.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.oranzovazahrada.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.zivada.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.pneugrip.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://pemi.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kvelektro.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.doktorkladivo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.proteco-naradi.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.nonstopstavebniny.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.rent.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.oponeo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.ruzovyslon.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://pemacz.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.audigo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.bagosport.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kulturistika.com/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.knihy.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.svetpocitacu.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.rodinnebaleni.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.landema.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://cz.hecht.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.cinemashop.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.jarabak.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://armik.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kuma.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.feedo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.ionic-care.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "3market.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "kitchenstyle.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.argomed.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.smarttuya.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.diana-company.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.biketunel.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.darkyrada.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.feim.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://dolcasa.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://eshop.okzahrady.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kava601.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.rajponozek.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.hrackyjvj.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.alpinepro.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.giovani.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.jk.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.mech-levne.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "mariinabotarna.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "zlatnictvi-hodiny.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "stmaria.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "domacidoplnky.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "dvd-premiery.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "krmiva-pro-papousky.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "pneufloryk.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "digipartner.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "autodilos.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "elmich.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "hebe.com",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "elektrickeauticko.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "gastropomucky.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "autozulu.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "profikuchyn.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "r-kontakt.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "dhn.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "aaaprodum.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "koupelny-radiatory.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "sklenenyshop.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.kaiser.com/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "aromaniac.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "kronium.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.eurohity.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "sw.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "parkfit.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "creative-home.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "shop.honza-centrum.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "technicorp.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.mariveo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "horsefeathers.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "b2bpartner.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "nutsman.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "svarecikukla.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "levne-filtry.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "boardparadise.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "zeleneudoli.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "shotboardshop.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "izlato24.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "kanzelsberger.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "consulta.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "barvy-laky-unimax.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "myslivcuvobchod.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "topkolobezky.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "apautodily.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "carmedia.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "picasee.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "lenovo-store.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.2sport.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.4kids.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.4home.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "niceboy.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "majkl3d.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "modniveci.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "florbalshop.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Ame.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "Balabim.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "mamevsechno.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.levne-barvy.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://runlab.kobras.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.donpealo.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "rybina.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "lilite.cz",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "https://www.mylovebag.cz/",
+"pipeline": "POSLAT EMAIL"
+},
+{
+"key": "motoil.cz",
+"pipeline": "POSLAT EMAIL"
+}
+]

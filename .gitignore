@@ -1,0 +1,22 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# env
+.env
+.env.local
+.env*.local
+.env.production
+.env.development
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# misc
+*.log
+.vercel
