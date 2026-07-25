@@ -1,6 +1,6 @@
 # Firemní dashboard — co je potřeba k propojení na reálná data
 
-**Projekt:** apex-os (`C:\Users\servis\apex-os-recovered`)
+**Projekt:** apex-dashboard (`C:\Users\servis\apex-dashboard`) — složka byla 26. 7. 2026 přejmenována z `apex-os-recovered`
 **Datum analýzy:** 25. 7. 2026
 **Cíl:** Z apex-os udělat firemní workspace, který ukazuje reálná data čtyř firem — **Effitex, Replion, Eniq, Speekly** — na jednom místě.
 
@@ -291,7 +291,7 @@ Etapy 1 a 3 dají nejvíc hodnoty za nejmíň práce — po nich už uvidíš re
 3. **34 758 leadů v prohlížeči.** Existující dataset je na hraně toho, co IndexedDB a virtualizovaná tabulka rozumně zvládnou. Další dvě firmy navíc a bude to bolet. Další argument pro server.
 4. **Store má za sebou 14 migrací** ručních opravárenských zásahů (deduplikace, přesuny mezi listy, mazání pipeline). Znamená to, že se dosavadní data opravovala „za chodu" — než je vezmeme jako základ pro firemní čísla, doporučuji jednorázovou kontrolu kvality.
 5. **Zdrojáky projektu byly jen v koši.** Originál dodnes leží v `C:\$Recycle.Bin\...\$RMCA45V\apex-os` a vysypání koše by ho smazalo. Projekt je teď v gitu, takže nejhorší nebezpečí je zažehnané, ale doporučuji ještě remote (GitHub private) — jeden disk je jedna porucha.
-6. **`D:\apex-dashboard` se nedá použít.** Tvůj účet `romeo\servis` je běžný uživatel bez práv zápisu na `D:\`. Projekt proto běží z `C:\Users\servis\apex-os-recovered`. Přesun na D: je možný jen s administrátorskými právy — viz odstavec na konci.
+6. **`D:\apex-dashboard` se nedá použít.** Tvůj účet `romeo\servis` je běžný uživatel bez práv zápisu na `D:\`. Projekt proto běží z `C:\Users\servis\apex-dashboard`. Přesun na D: je možný jen s administrátorskými právy — viz odstavec na konci.
 
 ---
 

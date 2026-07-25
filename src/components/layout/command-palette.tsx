@@ -151,7 +151,7 @@ export function CommandPalette() {
         <div className="max-h-[60vh] overflow-y-auto p-2">
           {grouped.length === 0 && (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-              Žádné výsledky pro „{q}".
+              Žádné výsledky pro „{q}“.
             </p>
           )}
           {grouped.map(([group, items]) => (
