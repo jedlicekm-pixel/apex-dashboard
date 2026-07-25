@@ -28,12 +28,15 @@ describe("legacy row metrics", () => {
   it("counts the Effitex fixture sheet by the legacy definitions", () => {
     const sheet = report.perSheet.find((s) => s.sheetName === MIKESKA_SHEET_NAME);
     expect(sheet?.metrics).toMatchObject({
-      sourceRows: 8,
-      leadRows: 7,
+      sourceRows: 9,
+      rawLeadRows: 8,
       contactedRows: 3,
+      uncontactedRows: 5,
       repliedRows: 2,
-      excludedRows: 2,
-      availableRows: 3,
+      invalidRows: 1,
+      blockedRows: 0,
+      duplicateRows: 1,
+      availableRows: 4,
       recordedClients: 0,
     });
   });
@@ -42,28 +45,44 @@ describe("legacy row metrics", () => {
     const sheet = report.perSheet.find((s) => s.sheetName === RICHTR_SHEET_NAME);
     expect(sheet?.metrics).toMatchObject({
       sourceRows: 2,
-      leadRows: 2,
+      rawLeadRows: 2,
       contactedRows: 1,
+      uncontactedRows: 1,
       repliedRows: 1,
       availableRows: 1,
+      duplicateRows: 0,
     });
   });
 
   it("aggregates per brand and in total", () => {
-    expect(report.perBrand.effitex.leadRows).toBe(7);
-    expect(report.perBrand.replion.leadRows).toBe(2);
+    expect(report.perBrand.effitex.rawLeadRows).toBe(8);
+    expect(report.perBrand.replion.rawLeadRows).toBe(2);
     expect(report.total).toMatchObject({
-      sourceRows: 10,
-      leadRows: 9,
+      sourceRows: 11,
+      rawLeadRows: 10,
       contactedRows: 4,
+      uncontactedRows: 6,
       repliedRows: 3,
-      availableRows: 4,
+      invalidRows: 1,
+      blockedRows: 0,
+      duplicateRows: 1,
+      availableRows: 5,
     });
   });
 
+  it("keeps the funnel internally consistent", () => {
+    const t = report.total;
+    expect(t.uncontactedRows).toBe(t.rawLeadRows - t.contactedRows);
+    expect(t.availableRows).toBe(t.uncontactedRows - t.invalidRows - t.blockedRows);
+  });
+
+  it("stamps the import run the figures came from", () => {
+    expect(report.importRunId).toBe(transform.importRunId);
+  });
+
   it("reports an explicit zero for brands with no sheet, not a missing key", () => {
-    expect(report.perBrand.eniq.leadRows).toBe(0);
-    expect(report.perBrand.speekly.leadRows).toBe(0);
+    expect(report.perBrand.eniq.rawLeadRows).toBe(0);
+    expect(report.perBrand.speekly.rawLeadRows).toBe(0);
   });
 
   it("never infers a client from a reply or a meeting", () => {
@@ -72,39 +91,45 @@ describe("legacy row metrics", () => {
   });
 
   it("surfaces validation warnings instead of hiding them", () => {
-    // The fixture contains a negated sent flag, a missing e-mail and a
-    // reply-without-send inconsistency.
     expect(report.total.validationWarningCount).toBeGreaterThan(0);
   });
 });
 
 describe("domain metrics", () => {
-  it("separates row counts from company counts", () => {
+  it("separates row counts from account counts", () => {
     const metrics = computeDomainMetrics({ transform });
     const legacy = computeLegacyRowMetrics(transform);
-    expect(legacy.total.leadRows).toBe(9);
-    // 9 rows, but only 7 real organisations and 8 opportunities.
-    expect(metrics.uniqueCompanies).toBe(7);
-    expect(metrics.brandLeads).toBe(8);
+    expect(legacy.total.rawLeadRows).toBe(10);
+    // 10 rows, but 8 outreach targets and 9 opportunities.
+    expect(metrics.uniqueCompanies).toBe(8);
+    expect(metrics.brandLeads).toBe(9);
     expect(metrics.uniqueContacts).toBe(8);
     expect(metrics.duplicateBrandLeadRows).toBe(1);
+  });
+
+  it("reports organisations alongside accounts, without merging them", () => {
+    const metrics = computeDomainMetrics({ transform });
+    // decathlon.cz carries two accounts, so accounts > organisation domains.
+    expect(metrics.uniqueOrganizationDomains).toBe(6);
+    expect(metrics.uniqueCompanies).toBeGreaterThan(metrics.uniqueOrganizationDomains);
   });
 
   it("applies the availableLead rule, which is stricter than the row rule", () => {
     const metrics = computeDomainMetrics({ transform });
     const legacy = computeLegacyRowMetrics(transform);
     // The row rule counts the duplicate row as available; the domain rule does not.
-    expect(legacy.total.availableRows).toBe(4);
-    expect(metrics.availableBrandLeads).toBe(3);
+    expect(legacy.total.availableRows).toBe(5);
+    expect(metrics.availableBrandLeads).toBe(4);
   });
 
-  it("counts a company once overall but once per brand", () => {
+  it("counts an account once overall but once per brand", () => {
     const total = computeDomainMetrics({ transform });
     const effitex = computeDomainMetrics({ transform, brandId: "effitex" });
     const replion = computeDomainMetrics({ transform, brandId: "replion" });
-    expect(total.uniqueCompanies).toBe(7);
-    expect(effitex.uniqueCompanies + replion.uniqueCompanies).toBe(8); // Decathlon twice
-    expect(effitex.brandLeads).toBe(6);
+    expect(total.uniqueCompanies).toBe(8);
+    // Decathlon is counted by both brands, so the per-brand sum is one higher.
+    expect(effitex.uniqueCompanies + replion.uniqueCompanies).toBe(9);
+    expect(effitex.brandLeads).toBe(7);
     expect(replion.brandLeads).toBe(2);
   });
 
@@ -138,7 +163,8 @@ describe("domain metrics", () => {
       normalizedName: "alza",
       website: null,
       primaryDomain: "alza.cz",
-      identityKey: "domain:alza.cz",
+      organizationDomain: "alza.cz",
+      identityKey: "acct:alza.cz|alza",
       origin: "LEGACY_SHEETS",
       timestamps: TS,
     };
@@ -226,6 +252,17 @@ describe("benchmark comparison", () => {
     expect(comparison.leadRows.matches).toBeNull();
     expect(comparison.leadRows.delta).toBeNull();
   });
+
+  it("asserts nothing about the disputed availability figure", () => {
+    const comparison = compareToBenchmark("test", BRAND_BENCHMARKS.effitex, {
+      leadRows: 2247,
+      contactedRows: 211,
+      repliedRows: 22,
+      availableRows: 2036,
+    });
+    expect(comparison.availableRows.benchmark).toBeNull();
+    expect(comparison.availableRows.matches).toBeNull();
+  });
 });
 
 describe("dashboard report service", () => {
@@ -248,7 +285,6 @@ describe("dashboard report service", () => {
     });
     expect(report.legacyRowMetrics).toBeNull();
     expect(report.domainMetricsTotal).toBeNull();
-    // Every benchmark row must read "unknown", not "0".
     expect(report.totalBenchmark.leadRows.actual).toBeNull();
     expect(report.totalBenchmark.leadRows.matches).toBeNull();
     expect(report.warnings.join(" ")).toContain("could not be read");
@@ -275,11 +311,32 @@ describe("dashboard report service", () => {
       sheetInputs: standardSheetInputs(),
       now: () => "2026-07-26T00:00:00.000Z",
     });
-    expect(report.legacyRowMetrics?.total.leadRows).toBe(9);
-    expect(report.domainMetricsTotal?.uniqueCompanies).toBe(7);
+    expect(report.legacyRowMetrics?.total.rawLeadRows).toBe(10);
+    expect(report.domainMetricsTotal?.uniqueCompanies).toBe(8);
     expect(report.dedupe.uniqueNormalizedEmails).toBe(8);
     expect(report.dedupe.duplicateRowCount).toBe(1);
-    expect(report.dedupe.reviewItemCount).toBe(1);
+    expect(report.dedupe.reviewItemCount).toBe(2);
+  });
+
+  it("exposes the availability funnel per brand and in total", async () => {
+    const report = await buildDashboardMetricsReport({
+      transport: unavailableTransport,
+      sheetInputs: standardSheetInputs(),
+      now: () => "2026-07-26T00:00:00.000Z",
+    });
+    expect(report.availabilityTotal).toMatchObject({
+      rawLeadRows: 10,
+      contactedRows: 4,
+      uncontactedRows: 6,
+      invalidRows: 1,
+      blockedRows: 0,
+      duplicateRows: 1,
+      availableRows: 5,
+      availableBrandLeads: 4,
+    });
+    const effitex = report.brands.find((b) => b.brandId === "effitex");
+    expect(effitex?.availability?.rawLeadRows).toBe(8);
+    expect(effitex?.availability?.availableBrandLeads).toBe(3);
   });
 
   it("never serialises a secret value", async () => {
@@ -291,7 +348,6 @@ describe("dashboard report service", () => {
     const serialised = JSON.stringify(report);
     expect(serialised).not.toContain("PRIVATE KEY");
     expect(serialised).not.toContain("BEGIN RSA");
-    // Only env variable NAMES may appear.
     for (const entry of report.mailboxes.entries) {
       for (const name of entry.missingEnv) {
         expect(name).toMatch(/^MAILBOX_[A-Z]+_(ADDRESS|PASSWORD)$/);
@@ -304,7 +360,6 @@ describe("dashboard report service", () => {
       transport: unavailableTransport,
       now: () => "2026-07-26T00:00:00.000Z",
     });
-    // No MAILBOX_* variables are set in the test environment.
     expect(report.mailboxes.configuredCount).toBe(0);
     expect(report.mailboxes.entries.every((e) => e.mailbox === null)).toBe(true);
     expect(report.mailboxes.brandsWithoutMailbox).toEqual([

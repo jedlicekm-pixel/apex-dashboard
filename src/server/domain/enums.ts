@@ -167,6 +167,19 @@ export type MailboxProvider = (typeof MAILBOX_PROVIDERS)[number];
 export const CAMPAIGN_STATUSES = ["DRAFT", "ACTIVE", "PAUSED", "ARCHIVED"] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
+/**
+ * Lifecycle of one read of the source spreadsheet.
+ *
+ * Only `COMPLETED` may ever feed production metrics. A `RUNNING` run is by
+ * definition partial and a `FAILED` one is untrustworthy — showing either would
+ * publish a number that was never true.
+ */
+export const IMPORT_RUN_STATUSES = ["RUNNING", "COMPLETED", "FAILED"] as const;
+export type ImportRunStatus = (typeof IMPORT_RUN_STATUSES)[number];
+
+/** The only status that may be used as a metrics snapshot. */
+export const REPORTABLE_IMPORT_RUN_STATUS = "COMPLETED" satisfies ImportRunStatus;
+
 export const DELIVERY_STATUSES = [
   "UNKNOWN",
   "SENT",

@@ -124,6 +124,8 @@ export interface ParsedLegacyRow {
 }
 
 export interface ParseRowContext {
+  /** The import run this row belongs to. Carried into the lineage record. */
+  readonly importRunId: string;
   readonly spreadsheetId: string;
   readonly sheetName: string;
   readonly brandId: BrandId;
@@ -166,6 +168,7 @@ export function parseLegacyRow(
   }
 
   const lineage: SheetSourceRow = {
+    importRunId: context.importRunId,
     spreadsheetId: context.spreadsheetId,
     sheetName: context.sheetName,
     rowNumber,

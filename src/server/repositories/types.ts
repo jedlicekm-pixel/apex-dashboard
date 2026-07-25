@@ -22,12 +22,17 @@ import type {
   CompanyId,
   Contact,
   ContactId,
+  ImportRun,
+  ImportRunCounts,
+  ImportRunId,
+  ImportRunStatus,
   InboundMessage,
   LeadEvent,
   LeadEventType,
   Mailbox,
   SentMessage,
   SentMessageId,
+  SheetSourceRow,
 } from "@/server/domain";
 
 // ---------------------------------------------------------------------------
@@ -68,6 +73,43 @@ export class EntityNotFoundError extends Error {
   constructor(entity: string, id: string) {
     super(`${entity} not found: ${id}`);
     this.name = "EntityNotFoundError";
+  }
+}
+
+/**
+ * Thrown when a metric would be computed over rows from more than one import.
+ *
+ * Blending two reads produces a figure that was never true at any single point
+ * in time, which is worse than no figure at all — so this is a hard error, not
+ * a warning.
+ */
+export class MixedImportRunError extends Error {
+  readonly importRunIds: readonly ImportRunId[];
+
+  constructor(importRunIds: readonly ImportRunId[]) {
+    super(
+      `Rows from ${importRunIds.length} different import runs were passed to a ` +
+        `single metric computation (${importRunIds.join(", ")}). Metrics must ` +
+        `always be computed from exactly one COMPLETED import run.`,
+    );
+    this.name = "MixedImportRunError";
+    this.importRunIds = [...importRunIds];
+  }
+}
+
+/** Thrown when a non-COMPLETED run is requested as a metrics snapshot. */
+export class ImportRunNotReportableError extends Error {
+  readonly importRunId: ImportRunId;
+  readonly status: ImportRunStatus;
+
+  constructor(importRunId: ImportRunId, status: ImportRunStatus) {
+    super(
+      `Import run ${importRunId} has status ${status} and cannot be used for ` +
+        `production metrics. Only a COMPLETED run may be reported.`,
+    );
+    this.name = "ImportRunNotReportableError";
+    this.importRunId = importRunId;
+    this.status = status;
   }
 }
 
@@ -157,6 +199,33 @@ export interface LeadEventRepository {
   countDistinctBrandLeadsByType(type: LeadEventType, brandId?: BrandId): number;
 }
 
+/**
+ * Import runs — the snapshot boundary for every reported figure.
+ *
+ * There is intentionally no generic `update`: a run moves through its lifecycle
+ * with `complete()` or `fail()` and nothing else, so a finished run's counts
+ * cannot be quietly rewritten afterwards.
+ */
+export interface ImportRunRepository {
+  start(run: Omit<ImportRun, "status" | "completedAt" | "error">): ImportRun;
+  complete(id: ImportRunId, counts: ImportRunCounts, completedAt: string): ImportRun;
+  fail(id: ImportRunId, error: string, completedAt: string): ImportRun;
+  findById(id: ImportRunId): ImportRun | null;
+  /** Most recent run with status COMPLETED — the default metrics snapshot. */
+  latestCompleted(): ImportRun | null;
+  listByStatus(status: ImportRunStatus): readonly ImportRun[];
+  list(): readonly ImportRun[];
+}
+
+/** Source rows, always scoped to the import run that produced them. */
+export interface SheetSourceRowRepository {
+  insert(row: SheetSourceRow): SheetSourceRow;
+  insertMany(rows: readonly SheetSourceRow[]): number;
+  /** The ONLY read that metrics may use — scoped to a single run by design. */
+  listByImportRun(importRunId: ImportRunId): readonly SheetSourceRow[];
+  countByImportRun(importRunId: ImportRunId): number;
+}
+
 /** Everything the metric and transformation services need. */
 export interface UnitOfWork {
   readonly companies: CompanyRepository;
@@ -167,4 +236,6 @@ export interface UnitOfWork {
   readonly mailboxes: MailboxRepository;
   readonly campaigns: CampaignRepository;
   readonly events: LeadEventRepository;
+  readonly importRuns: ImportRunRepository;
+  readonly sourceRows: SheetSourceRowRepository;
 }

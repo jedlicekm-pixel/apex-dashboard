@@ -23,25 +23,33 @@ import type {
   CompanyId,
   Contact,
   ContactId,
+  ImportRun,
+  ImportRunCounts,
+  ImportRunId,
+  ImportRunStatus,
   InboundMessage,
   LeadEvent,
   LeadEventType,
   Mailbox,
   SentMessage,
   SentMessageId,
+  SheetSourceRow,
 } from "@/server/domain";
 import { evaluateAvailability } from "@/server/domain";
 import {
   AppendOnlyViolationError,
   DuplicateBrandLeadError,
+  EntityNotFoundError,
   type BrandLeadRepository,
   type CampaignRepository,
   type CompanyRepository,
   type ContactRepository,
+  type ImportRunRepository,
   type InboundMessageRepository,
   type LeadEventRepository,
   type MailboxRepository,
   type SentMessageRepository,
+  type SheetSourceRowRepository,
   type UnitOfWork,
 } from "@/server/repositories/types";
 
@@ -299,6 +307,118 @@ class InMemoryLeadEventRepository implements LeadEventRepository {
   }
 }
 
+/**
+ * Import runs. A run is created RUNNING and reaches exactly one terminal state.
+ * `latestCompleted()` orders by `completedAt`, falling back to insertion order
+ * for identical timestamps, so the default snapshot is deterministic.
+ */
+class InMemoryImportRunRepository implements ImportRunRepository {
+  private readonly byId = new Map<ImportRunId, ImportRun>();
+  private readonly order: ImportRunId[] = [];
+
+  start(run: Omit<ImportRun, "status" | "completedAt" | "error">): ImportRun {
+    if (this.byId.has(run.id)) {
+      throw new Error(`Import run ${run.id} already exists`);
+    }
+    const started: ImportRun = {
+      ...run,
+      status: "RUNNING",
+      completedAt: null,
+      error: null,
+    };
+    this.byId.set(started.id, started);
+    this.order.push(started.id);
+    return started;
+  }
+
+  private terminal(
+    id: ImportRunId,
+    status: Exclude<ImportRunStatus, "RUNNING">,
+    completedAt: string,
+    counts: ImportRunCounts,
+    error: string | null,
+  ): ImportRun {
+    const run = this.byId.get(id);
+    if (!run) throw new EntityNotFoundError("ImportRun", id);
+    if (run.status !== "RUNNING") {
+      throw new Error(
+        `Import run ${id} is already ${run.status}; a finished run cannot be rewritten.`,
+      );
+    }
+    const next: ImportRun = { ...run, status, completedAt, counts, error };
+    this.byId.set(id, next);
+    return next;
+  }
+
+  complete(id: ImportRunId, counts: ImportRunCounts, completedAt: string): ImportRun {
+    return this.terminal(id, "COMPLETED", completedAt, counts, null);
+  }
+
+  fail(id: ImportRunId, error: string, completedAt: string): ImportRun {
+    const run = this.byId.get(id);
+    if (!run) throw new EntityNotFoundError("ImportRun", id);
+    return this.terminal(id, "FAILED", completedAt, run.counts, error);
+  }
+
+  findById(id: ImportRunId): ImportRun | null {
+    return this.byId.get(id) ?? null;
+  }
+
+  latestCompleted(): ImportRun | null {
+    let best: ImportRun | null = null;
+    for (const id of this.order) {
+      const run = this.byId.get(id);
+      if (!run || run.status !== "COMPLETED") continue;
+      if (!best) {
+        best = run;
+        continue;
+      }
+      const a = run.completedAt ?? "";
+      const b = best.completedAt ?? "";
+      // >= keeps the later insertion when timestamps are equal.
+      if (a >= b) best = run;
+    }
+    return best;
+  }
+
+  listByStatus(status: ImportRunStatus): readonly ImportRun[] {
+    return this.order
+      .map((id) => this.byId.get(id))
+      .filter((run): run is ImportRun => run !== undefined && run.status === status);
+  }
+
+  list(): readonly ImportRun[] {
+    return this.order
+      .map((id) => this.byId.get(id))
+      .filter((run): run is ImportRun => run !== undefined);
+  }
+}
+
+/** Source rows, indexed by import run so a metric can never span two reads. */
+class InMemorySheetSourceRowRepository implements SheetSourceRowRepository {
+  private readonly byRun = new Map<ImportRunId, SheetSourceRow[]>();
+
+  insert(row: SheetSourceRow): SheetSourceRow {
+    const bucket = this.byRun.get(row.importRunId) ?? [];
+    bucket.push(row);
+    this.byRun.set(row.importRunId, bucket);
+    return row;
+  }
+
+  insertMany(rows: readonly SheetSourceRow[]): number {
+    for (const row of rows) this.insert(row);
+    return rows.length;
+  }
+
+  listByImportRun(importRunId: ImportRunId): readonly SheetSourceRow[] {
+    return [...(this.byRun.get(importRunId) ?? [])];
+  }
+
+  countByImportRun(importRunId: ImportRunId): number {
+    return this.byRun.get(importRunId)?.length ?? 0;
+  }
+}
+
 export function createInMemoryUnitOfWork(): UnitOfWork {
   const sentMessages = new InMemorySentMessageRepository();
   return {
@@ -310,5 +430,7 @@ export function createInMemoryUnitOfWork(): UnitOfWork {
     mailboxes: new InMemoryMailboxRepository(),
     campaigns: new InMemoryCampaignRepository(),
     events: new InMemoryLeadEventRepository(),
+    importRuns: new InMemoryImportRunRepository(),
+    sourceRows: new InMemorySheetSourceRowRepository(),
   };
 }

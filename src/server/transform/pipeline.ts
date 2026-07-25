@@ -1,6 +1,6 @@
 /**
  * Transformation pipeline: parsed spreadsheet rows → normalized domain
- * candidates + full lineage.
+ * candidates + full lineage, scoped to exactly one import run.
  *
  * "Candidate" is deliberate. Phase 1 produces read-only DTOs and writes nothing
  * to any store. Nothing here performs a backfill, a migration or a Sheets write.
@@ -13,6 +13,8 @@ import type {
   BrandId,
   BrandLeadStatus,
   EventSource,
+  ImportRunCounts,
+  ImportRunId,
   LeadEventType,
   PersonId,
   SheetSourceRow,
@@ -27,11 +29,21 @@ import {
   type ParsedLegacyRow,
 } from "@/server/sheets/legacy-row-parser";
 import {
-  deriveCompanyIdentity,
+  deriveAccountIdentity,
   IdentityRegistry,
   type DedupeReviewItem,
   type IdentitySignal,
 } from "@/server/transform/dedupe";
+
+/**
+ * Version of the transformation + deduplication rules.
+ *
+ * Bumped in Phase 1.1: account identity now requires a domain AND a name, so
+ * runs produced by 1.0.0 are NOT comparable with later ones. The version is
+ * stored on every ImportRun so a comparison across incompatible rules is
+ * visible instead of silently wrong.
+ */
+export const TRANSFORM_RULES_VERSION = "1.1.0";
 
 // ---------------------------------------------------------------------------
 // Candidate DTOs
@@ -43,8 +55,12 @@ export interface CompanyCandidate {
   readonly normalizedName: string;
   readonly website: string | null;
   readonly primaryDomain: string | null;
+  /** Shared-organisation grouping key. Groups, never merges. */
+  readonly organizationDomain: string | null;
   readonly identitySignal: IdentitySignal;
-  /** Sheets that contributed rows to this company. */
+  /** True only when the identity was strong enough to merge rows. */
+  readonly canAutoMerge: boolean;
+  /** Sheets that contributed rows to this account. */
   readonly sourceSheets: readonly string[];
 }
 
@@ -124,6 +140,8 @@ export function mapLegacyStatus(row: ParsedLegacyRow): BrandLeadStatus {
 // ---------------------------------------------------------------------------
 
 export interface SheetInput {
+  /** Every input of one transform call must carry the SAME import run id. */
+  readonly importRunId: ImportRunId;
   readonly spreadsheetId: string;
   readonly sheetName: string;
   readonly brandId: BrandId;
@@ -147,6 +165,9 @@ export interface SheetTransformResult {
 }
 
 export interface TransformOutput {
+  /** The single import run every row in this output belongs to. */
+  readonly importRunId: ImportRunId;
+  readonly transformRulesVersion: string;
   readonly sheets: readonly SheetTransformResult[];
   readonly companies: readonly CompanyCandidate[];
   readonly contacts: readonly ContactCandidate[];
@@ -156,6 +177,34 @@ export interface TransformOutput {
   /** Rows dropped as a duplicate (companyIdentityKey × brand seen before). */
   readonly duplicateRowCount: number;
   readonly uniqueNormalizedEmails: number;
+  /** Distinct shared-organisation domains across all accounts. */
+  readonly organizationDomainCount: number;
+  /** Counts for the ImportRun record. */
+  readonly counts: ImportRunCounts;
+}
+
+/** Thrown when a single transform call is given rows from several runs. */
+export class MixedSheetInputError extends Error {
+  constructor(ids: readonly string[]) {
+    super(
+      `transformSheets received inputs from ${ids.length} different import runs ` +
+        `(${ids.join(", ")}). One transform call = one snapshot.`,
+    );
+    this.name = "MixedSheetInputError";
+  }
+}
+
+/**
+ * Guard used by the metric layer: every lineage row must share one run id.
+ * @throws MixedSheetInputError
+ */
+export function assertSingleImportRun(output: TransformOutput): ImportRunId {
+  const ids = new Set<ImportRunId>([output.importRunId]);
+  for (const sheet of output.sheets) {
+    for (const row of sheet.parsedRows) ids.add(row.lineage.importRunId);
+  }
+  if (ids.size > 1) throw new MixedSheetInputError([...ids]);
+  return output.importRunId;
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +212,10 @@ export interface TransformOutput {
 // ---------------------------------------------------------------------------
 
 export function transformSheets(inputs: readonly SheetInput[]): TransformOutput {
+  const runIds = new Set(inputs.map((i) => i.importRunId));
+  if (runIds.size > 1) throw new MixedSheetInputError([...runIds]);
+  const importRunId = inputs[0]?.importRunId ?? "";
+
   const registry = new IdentityRegistry();
   const sheets: SheetTransformResult[] = [];
 
@@ -173,14 +226,20 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
   const seenBrandCompany = new Set<string>();
   const uniqueEmails = new Set<string>();
   let duplicateRowCount = 0;
+  let fetchedRows = 0;
+  let validRows = 0;
+  let rejectedRows = 0;
+  let ambiguousRows = 0;
 
   for (const input of inputs) {
     const parsedRows: ParsedLegacyRow[] = [];
+    fetchedRows += input.rows.length;
 
     // An unusable header map means we cannot know which column is which. Parsing
     // anyway would produce confident nonsense, so the sheet is reported and
     // skipped instead.
     if (!input.headerMap.usable) {
+      rejectedRows += input.rows.length;
       sheets.push({
         sheetName: input.sheetName,
         brandId: input.brandId,
@@ -199,6 +258,7 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
       const rowNumber = input.firstDataRowNumber + index;
       const row = padRow(rawRow, width);
       const parsed = parseLegacyRow(row, rowNumber, {
+        importRunId,
         spreadsheetId: input.spreadsheetId,
         sheetName: input.sheetName,
         brandId: input.brandId,
@@ -208,16 +268,23 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
       });
       parsedRows.push(parsed);
 
-      if (!parsed.isLeadRow) return;
+      if (!parsed.isLeadRow || parsed.validationErrors.length > 0) {
+        rejectedRows += 1;
+        if (!parsed.isLeadRow) return;
+      } else {
+        validRows += 1;
+      }
 
-      // --- company identity ------------------------------------------------
-      const identity = deriveCompanyIdentity({
+      // --- account identity ------------------------------------------------
+      const identity = deriveAccountIdentity({
         companyName: parsed.companyName,
         email: parsed.email,
         website: parsed.website,
         sheetName: input.sheetName,
         rowNumber,
       });
+      if (!identity.canAutoMerge) ambiguousRows += 1;
+
       const label = parsed.companyName || parsed.email || `row ${rowNumber}`;
       registry.register(identity, {
         sheetName: input.sheetName,
@@ -237,7 +304,9 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
             normalizedName: identity.normalizedName,
             website: parsed.website || null,
             primaryDomain: identity.domain,
+            organizationDomain: identity.organizationDomain,
             identitySignal: identity.signal,
+            canAutoMerge: identity.canAutoMerge,
             sourceSheets: [],
           },
         });
@@ -247,7 +316,7 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
       const normalizedEmail = normalizeEmail(parsed.email);
       if (normalizedEmail) {
         uniqueEmails.add(normalizedEmail);
-        // One contact per e-mail, attached to the company — NOT duplicated per
+        // One contact per e-mail, attached to the account — NOT duplicated per
         // brand, so several brands working the same firm share the contact.
         if (!contactByEmail.has(normalizedEmail)) {
           contactByEmail.set(normalizedEmail, {
@@ -347,6 +416,8 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
   }));
 
   return {
+    importRunId,
+    transformRulesVersion: TRANSFORM_RULES_VERSION,
     sheets,
     companies,
     contacts: [...contactByEmail.values()],
@@ -355,5 +426,7 @@ export function transformSheets(inputs: readonly SheetInput[]): TransformOutput 
     dedupeReview: registry.reviewItems,
     duplicateRowCount,
     uniqueNormalizedEmails: uniqueEmails.size,
+    organizationDomainCount: registry.organizationDomainCount,
+    counts: { fetchedRows, validRows, rejectedRows, ambiguousRows },
   };
 }

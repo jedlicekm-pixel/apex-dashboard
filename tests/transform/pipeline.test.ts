@@ -1,103 +1,174 @@
 import { describe, expect, it } from "vitest";
 
-import { transformSheets } from "@/server/transform/pipeline";
-import { deriveCompanyIdentity } from "@/server/transform/dedupe";
+import {
+  MixedSheetInputError,
+  TRANSFORM_RULES_VERSION,
+  transformSheets,
+} from "@/server/transform/pipeline";
+import { deriveAccountIdentity } from "@/server/transform/dedupe";
 import { buildHeaderMap } from "@/server/sheets/header-map";
 import {
+  FIXTURE_IMPORT_RUN_ID,
   makeSheetInput,
   MIKESKA_SHEET_NAME,
   RICHTR_SHEET_NAME,
   standardSheetInputs,
 } from "../fixtures/legacy-sheets";
 
-describe("company identity derivation", () => {
+describe("account identity derivation", () => {
   const base = { sheetName: "S", rowNumber: 2 };
 
-  it("prefers the website domain", () => {
-    const id = deriveCompanyIdentity({
+  it("requires BOTH a domain and a name to allow a merge", () => {
+    const id = deriveAccountIdentity({
       ...base,
       companyName: "Decathlon",
       email: "someone@gmail.com",
       website: "https://www.decathlon.cz/sport",
     });
-    expect(id.signal).toBe("WEBSITE_DOMAIN");
-    expect(id.key).toBe("domain:decathlon.cz");
+    expect(id.signal).toBe("DOMAIN_AND_NAME");
+    expect(id.key).toBe("acct:decathlon.cz|decathlon");
+    expect(id.canAutoMerge).toBe(true);
+    expect(id.organizationDomain).toBe("decathlon.cz");
   });
 
-  it("falls back to a corporate e-mail domain", () => {
-    const id = deriveCompanyIdentity({
+  it("accepts a corporate e-mail domain as the domain signal", () => {
+    const id = deriveAccountIdentity({
       ...base,
       companyName: "Alza",
       email: "info@alza.cz",
       website: "",
     });
-    expect(id.signal).toBe("EMAIL_DOMAIN");
-    expect(id.key).toBe("domain:alza.cz");
+    expect(id.signal).toBe("DOMAIN_AND_NAME");
+    expect(id.key).toBe("acct:alza.cz|alza");
   });
 
-  it("never uses a free-provider domain as a company identity", () => {
-    const id = deriveCompanyIdentity({
+  it("never uses a free-provider domain as a company identifier", () => {
+    const id = deriveAccountIdentity({
       ...base,
       companyName: "Pekárna Zdeněk",
       email: "zdenek@seznam.cz",
       website: "",
     });
-    expect(id.signal).toBe("COMPANY_NAME");
-    expect(id.key).toBe("name:pekarna zdenek");
+    // Name only: no confirming signal, so it must not merge with anything.
+    expect(id.signal).toBe("NAME_ONLY");
+    expect(id.canAutoMerge).toBe(false);
+    expect(id.key).toBe("row:S#2");
+  });
+
+  it("does not merge on a name alone", () => {
+    const a = deriveAccountIdentity({ ...base, companyName: "Bistro", email: "", website: "" });
+    const b = deriveAccountIdentity({
+      sheetName: "S",
+      rowNumber: 3,
+      companyName: "Bistro",
+      email: "",
+      website: "",
+    });
+    expect(a.key).not.toBe(b.key);
+    expect(a.ambiguity).toBe("NAME_WITHOUT_DOMAIN");
+  });
+
+  it("does not merge on a domain alone", () => {
+    const a = deriveAccountIdentity({
+      ...base,
+      companyName: "",
+      email: "info@clarionhotel.cz",
+      website: "",
+    });
+    const b = deriveAccountIdentity({
+      sheetName: "S",
+      rowNumber: 3,
+      companyName: "",
+      email: "recepce@clarionhotel.cz",
+      website: "",
+    });
+    expect(a.signal).toBe("DOMAIN_ONLY");
+    expect(a.canAutoMerge).toBe(false);
+    expect(a.key).not.toBe(b.key);
+    // The organisation is still known, it just cannot resolve to one account.
+    expect(a.organizationDomain).toBe("clarionhotel.cz");
   });
 
   it("strips legal suffixes and diacritics when normalizing a name", () => {
-    const a = deriveCompanyIdentity({ ...base, companyName: "Nádrže s.r.o.", email: "", website: "" });
-    const b = deriveCompanyIdentity({ ...base, companyName: "nadrze", email: "", website: "" });
+    const a = deriveAccountIdentity({
+      ...base,
+      companyName: "Nádrže s.r.o.",
+      email: "info@nadrze.cz",
+      website: "",
+    });
+    const b = deriveAccountIdentity({
+      ...base,
+      companyName: "nadrze",
+      email: "info@nadrze.cz",
+      website: "",
+    });
     expect(a.key).toBe(b.key);
   });
 
   it("uses a per-row unique key when there is no signal at all", () => {
-    const id = deriveCompanyIdentity({ ...base, companyName: "", email: "", website: "" });
-    expect(id.signal).toBe("ROW_FALLBACK");
+    const id = deriveAccountIdentity({ ...base, companyName: "", email: "", website: "" });
+    expect(id.signal).toBe("NONE");
     expect(id.key).toBe("row:S#2");
+    expect(id.ambiguity).toBe("NO_IDENTITY_SIGNAL");
   });
 });
 
 describe("transformSheets — integration over fixtures", () => {
   const output = transformSheets(standardSheetInputs());
 
-  it("parses both sheets as usable", () => {
+  it("parses both sheets as usable and stamps the run", () => {
     expect(output.sheets).toHaveLength(2);
     expect(output.sheets.every((s) => s.usable)).toBe(true);
+    expect(output.importRunId).toBe(FIXTURE_IMPORT_RUN_ID);
+    expect(output.transformRulesVersion).toBe(TRANSFORM_RULES_VERSION);
   });
 
-  it("treats one company reached by two brands as ONE company", () => {
-    // Decathlon appears in the Effitex sheet twice and in the Replion sheet once.
-    const decathlon = output.companies.filter((c) => c.identityKey === "domain:decathlon.cz");
+  it("refuses inputs from two different import runs", () => {
+    const mixed = [
+      ...standardSheetInputs("run-a").slice(0, 1),
+      ...standardSheetInputs("run-b").slice(1),
+    ];
+    expect(() => transformSheets(mixed)).toThrow(MixedSheetInputError);
+  });
+
+  it("treats one account reached by two brands as ONE account", () => {
+    const decathlon = output.companies.filter(
+      (c) => c.identityKey === "acct:decathlon.cz|decathlon",
+    );
     expect(decathlon).toHaveLength(1);
     expect([...(decathlon[0]?.sourceSheets ?? [])].sort()).toEqual(
       [MIKESKA_SHEET_NAME, RICHTR_SHEET_NAME].sort(),
     );
   });
 
-  it("creates a separate brand lead per brand for that company", () => {
+  it("creates a separate brand lead per brand for that account", () => {
     const leads = output.brandLeads.filter(
-      (l) => l.companyIdentityKey === "domain:decathlon.cz" && !l.isDuplicate,
+      (l) => l.companyIdentityKey === "acct:decathlon.cz|decathlon" && !l.isDuplicate,
     );
     expect(leads.map((l) => l.brandId).sort()).toEqual(["effitex", "replion"]);
   });
 
-  it("counts 7 unique companies and 8 non-duplicate brand leads", () => {
-    expect(output.companies).toHaveLength(7);
-    expect(output.brandLeads.filter((l) => !l.isDuplicate)).toHaveLength(8);
+  it("keeps a differently-named row on the SAME domain as its own account", () => {
+    const keys = output.companies.map((c) => c.identityKey);
+    expect(keys).toContain("acct:decathlon.cz|decathlon");
+    expect(keys).toContain("acct:decathlon.cz|decathlon cz");
   });
 
-  it("flags the repeated company x brand row as a duplicate", () => {
+  it("counts 8 accounts, 6 organisation domains and 9 brand leads", () => {
+    expect(output.companies).toHaveLength(8);
+    expect(output.organizationDomainCount).toBe(6);
+    expect(output.brandLeads.filter((l) => !l.isDuplicate)).toHaveLength(9);
+  });
+
+  it("flags only the true duplicate (same name AND same domain)", () => {
     expect(output.duplicateRowCount).toBe(1);
     const duplicate = output.brandLeads.find((l) => l.isDuplicate);
     expect(duplicate?.brandId).toBe("effitex");
-    expect(duplicate?.companyIdentityKey).toBe("domain:decathlon.cz");
+    expect(duplicate?.companyIdentityKey).toBe("acct:decathlon.cz|decathlon");
     expect(duplicate?.availability.blockers).toContain("DUPLICATE_COMPANY_BRAND");
   });
 
-  it("does not duplicate a contact just because two brands work the company", () => {
-    // Each distinct e-mail yields exactly one contact.
+  it("does not duplicate a contact just because two brands work the account", () => {
     expect(output.uniqueNormalizedEmails).toBe(8);
     expect(output.contacts).toHaveLength(8);
     const emails = output.contacts.map((c) => c.normalizedEmail);
@@ -115,7 +186,6 @@ describe("transformSheets — integration over fixtures", () => {
   it("maps legacy statuses without promoting ANSWERED_* to REPLIED", () => {
     const replied = output.brandLeads.filter((l) => l.legacyAnsweredStatus !== null);
     expect(replied).toHaveLength(3);
-    // The legacy flag is preserved, but no lead claims domain status REPLIED.
     expect(output.brandLeads.some((l) => l.status === "REPLIED")).toBe(false);
     expect(replied.every((l) => l.status === "CONTACTED")).toBe(true);
   });
@@ -126,13 +196,23 @@ describe("transformSheets — integration over fixtures", () => {
     expect(statuses).toContain("DO_NOT_SEND");
   });
 
-  it("keeps lineage on every brand lead", () => {
+  it("keeps lineage, including the import run, on every brand lead", () => {
     for (const lead of output.brandLeads) {
+      expect(lead.lineage.importRunId).toBe(FIXTURE_IMPORT_RUN_ID);
       expect(lead.lineage.sheetName).toBeTruthy();
       expect(lead.lineage.rowNumber).toBeGreaterThanOrEqual(2);
       expect(lead.lineage.brandId).toBe(lead.brandId);
       expect(lead.lineage.rawFingerprint).toMatch(/^[0-9a-f]{8}$/);
     }
+  });
+
+  it("reports import-run counts", () => {
+    expect(output.counts).toEqual({
+      fetchedRows: 11,
+      validRows: 10,
+      rejectedRows: 1,
+      ambiguousRows: 1,
+    });
   });
 
   it("marks a reply candidate as needing review, never as a fact", () => {
@@ -165,62 +245,10 @@ describe("transformSheets — integration over fixtures", () => {
     expect(result.sheets[0]?.missingRequiredFields).toContain("firstEmailSent");
     expect(result.brandLeads).toHaveLength(0);
   });
-});
 
-describe("ambiguous deduplication", () => {
-  const headerRow = ["Name", "Email", "First Email SENT?", "Lead Status"];
-
-  function run(rows: string[][]) {
-    return transformSheets([
-      makeSheetInput({
-        sheetName: "AMBIGUOUS",
-        brandId: "effitex",
-        ownerId: "mikeska",
-        headerRow,
-        rows,
-      }),
-    ]);
-  }
-
-  it("does NOT merge the same name under different domains", () => {
-    const output = run([
-      ["Acme", "info@acme.cz", "", ""],
-      ["Acme", "info@acme.sk", "", ""],
-    ]);
-    // Two companies kept, and a review item raised — never a silent merge.
-    expect(output.companies).toHaveLength(2);
-    expect(output.dedupeReview.map((r) => r.reason)).toContain(
-      "SAME_NAME_DIFFERENT_DOMAIN",
+  it("builds a usable header map from a short header row", () => {
+    expect(buildHeaderMap(["Name", "Email", "First Email SENT?", "Lead Status"]).usable).toBe(
+      true,
     );
-  });
-
-  it("does merge on a shared domain but records the differing names", () => {
-    const output = run([
-      ["Decathlon", "a@decathlon.cz", "", ""],
-      ["Decathlon Sport", "b@decathlon.cz", "", ""],
-    ]);
-    expect(output.companies).toHaveLength(1);
-    expect(output.dedupeReview.map((r) => r.reason)).toContain(
-      "SAME_DOMAIN_DIFFERENT_NAME",
-    );
-  });
-
-  it("flags a row with no identity signal for manual review", () => {
-    const output = run([["", "someone@gmail.com", "", ""]]);
-    expect(output.dedupeReview.map((r) => r.reason)).toContain("NO_IDENTITY_SIGNAL");
-  });
-
-  it("records where each review item came from", () => {
-    const output = run([
-      ["Acme", "info@acme.cz", "", ""],
-      ["Acme", "info@acme.sk", "", ""],
-    ]);
-    const item = output.dedupeReview[0];
-    expect(item?.left.sheetName).toBe("AMBIGUOUS");
-    expect(item?.left.rowNumber).toBeGreaterThanOrEqual(2);
-  });
-
-  it("builds a usable header map from the short fixture header row", () => {
-    expect(buildHeaderMap(headerRow).usable).toBe(true);
   });
 });

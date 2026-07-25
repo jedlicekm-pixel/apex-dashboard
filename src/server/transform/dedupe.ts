@@ -1,26 +1,47 @@
 /**
- * Company identity and deduplication.
+ * Account identity and deduplication.
  *
- * DESIGN DECISION — deterministic signals only, and never a destructive merge:
- * Merging two companies that are actually different silently destroys two
- * distinct opportunities and is very hard to detect afterwards. Keeping a
- * duplicate, by contrast, is visible and cheap to fix. So this module merges
- * ONLY on signals that cannot reasonably be wrong, and routes everything else
- * to a manual review list.
+ * ===========================================================================
+ * PHASE 1.1 CORRECTION — why the previous rule was wrong
+ * ===========================================================================
+ * Phase 1 used the registrable domain alone as a company identity, so every row
+ * sharing a domain collapsed into ONE record. That destroys real outreach
+ * targets:
  *
- * Signal strength, strongest first:
- *   1. website domain          decathlon.cz  — a shared registrable host is
- *                              near-conclusive evidence of one organisation
- *   2. corporate e-mail domain  @decathlon.cz — same reasoning; free providers
- *                              (gmail, seznam, …) are excluded because
- *                              info@gmail.com identifies nobody
- *   3. normalized company name  "decathlon"   — used as an identity only when no
- *                              domain signal exists at all; a name COLLISION
- *                              between rows that both have domains is treated as
- *                              ambiguous, never merged
+ *   Clarion Congress Hotel Prague          ┐
+ *   Clarion Hotel Prague Old Town          │ same domain,
+ *   Clarion Hotel Prague City              │ four separate businesses
+ *   Clarion Congress Hotel České Budějovice┘
  *
- * When no signal at all is available the row gets a per-row unique key, so it
- * can never accidentally merge with anything.
+ * Hotels, branches, franchises, brands and business units legitimately share a
+ * domain while remaining separate opportunities. A domain is therefore evidence
+ * of a shared ORGANISATION, never proof of the same ACCOUNT.
+ *
+ * ===========================================================================
+ * MODEL DECISION (deliberately the smallest safe change)
+ * ===========================================================================
+ * `Company` keeps its name but now means **an outreach target / business
+ * account**, not necessarily a legal entity. Rather than introducing a full
+ * Organization/Account split — which would touch entities, repositories, the
+ * DDL, the pipeline, every metric and every test — accounts carry an optional
+ * `organizationDomain`. That groups them for reporting WITHOUT merging them,
+ * removes the destructive behaviour immediately, and leaves a clean path to a
+ * real `Organization` entity later: the grouping key already exists.
+ *
+ * ===========================================================================
+ * THE RULES
+ * ===========================================================================
+ *   same normalized name + same domain   → automatic match (only auto-merge)
+ *   same domain + different name         → NOT merged, review item
+ *   same name  + different domain        → NOT merged, review item
+ *   normalized name with no domain       → NOT merged, review item
+ *   domain with no usable name           → NOT merged, review item
+ *   free-provider e-mail                 → never a company identifier
+ *
+ * Anything ambiguous stays a SEPARATE outreach target until a human merges it.
+ * Rationale is unchanged and now applied consistently: an incorrect merge
+ * silently destroys two opportunities and is very hard to detect afterwards; a
+ * duplicate is visible and cheap to fix.
  */
 
 import {
@@ -32,108 +53,150 @@ import {
 } from "@/server/lib/text";
 
 export const IDENTITY_SIGNALS = [
-  "WEBSITE_DOMAIN",
-  "EMAIL_DOMAIN",
-  "COMPANY_NAME",
-  "ROW_FALLBACK",
+  /** Domain AND a usable name. The only combination that may auto-merge. */
+  "DOMAIN_AND_NAME",
+  /** A domain, but no usable company name. */
+  "DOMAIN_ONLY",
+  /** A company name, but no domain to confirm it. */
+  "NAME_ONLY",
+  /** Only a free-provider e-mail address. */
+  "EMAIL_ONLY",
+  /** Nothing usable at all. */
+  "NONE",
 ] as const;
 
 export type IdentitySignal = (typeof IDENTITY_SIGNALS)[number];
 
-export interface CompanyIdentity {
-  /** Deterministic key used to group rows into one company. */
-  readonly key: string;
-  readonly signal: IdentitySignal;
-  readonly normalizedName: string;
-  readonly domain: string | null;
-}
-
-export interface IdentityInput {
-  readonly companyName: string;
-  readonly email: string;
-  readonly website: string;
-  /** Used only for the unique fallback key. */
-  readonly sheetName: string;
-  readonly rowNumber: number;
-}
-
-/**
- * Derive the company identity for a parsed row.
- *
- * The returned `key` is what the pipeline groups on. Its prefix records which
- * signal produced it, so a reviewer can see *why* two rows were merged.
- */
-export function deriveCompanyIdentity(input: IdentityInput): CompanyIdentity {
-  const normalizedName = normalizeCompanyName(input.companyName);
-  const websiteDomain = normalizeDomain(input.website);
-  if (websiteDomain) {
-    return {
-      key: `domain:${websiteDomain}`,
-      signal: "WEBSITE_DOMAIN",
-      normalizedName,
-      domain: websiteDomain,
-    };
-  }
-
-  const mailDomain = emailDomain(input.email);
-  if (mailDomain && !isFreeEmailDomain(mailDomain)) {
-    return {
-      key: `domain:${mailDomain}`,
-      signal: "EMAIL_DOMAIN",
-      normalizedName,
-      domain: mailDomain,
-    };
-  }
-
-  if (normalizedName) {
-    return {
-      key: `name:${normalizedName}`,
-      signal: "COMPANY_NAME",
-      normalizedName,
-      domain: null,
-    };
-  }
-
-  // Nothing usable: a free-provider e-mail with no company name, or an almost
-  // empty row. Unique per row so it cannot merge with anything.
-  const email = normalizeEmail(input.email);
-  if (email) {
-    return {
-      key: `email:${email}`,
-      signal: "ROW_FALLBACK",
-      normalizedName: "",
-      domain: null,
-    };
-  }
-  return {
-    key: `row:${input.sheetName}#${input.rowNumber}`,
-    signal: "ROW_FALLBACK",
-    normalizedName: "",
-    domain: null,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Ambiguity review
-// ---------------------------------------------------------------------------
-
 export const AMBIGUITY_REASONS = [
-  /** Same normalized name, different domains — could be one group or two firms. */
-  "SAME_NAME_DIFFERENT_DOMAIN",
-  /** Same domain, very different names — could be a group or a mis-typed row. */
+  /** Two different names under one domain — a group, branches or franchises. */
   "SAME_DOMAIN_DIFFERENT_NAME",
+  /** One name under two domains — could be one firm or two. */
+  "SAME_NAME_DIFFERENT_DOMAIN",
+  /** A domain with no name to confirm which unit of it this row is. */
+  "DOMAIN_WITHOUT_NAME",
+  /** A name with no domain to confirm it. */
+  "NAME_WITHOUT_DOMAIN",
   /** Free-provider e-mail and no company name: identity is unknowable. */
   "NO_IDENTITY_SIGNAL",
 ] as const;
 
 export type AmbiguityReason = (typeof AMBIGUITY_REASONS)[number];
 
+export interface AccountIdentity {
+  /** Deterministic key rows are grouped on. */
+  readonly key: string;
+  readonly signal: IdentitySignal;
+  readonly normalizedName: string;
+  readonly domain: string | null;
+  /**
+   * Grouping key for reporting — accounts sharing it belong to the same
+   * organisation. It NEVER merges accounts.
+   */
+  readonly organizationDomain: string | null;
+  /** True only for DOMAIN_AND_NAME. Everything else stays row-unique. */
+  readonly canAutoMerge: boolean;
+  /** Why this row cannot auto-merge, when it cannot. */
+  readonly ambiguity: AmbiguityReason | null;
+}
+
+export interface IdentityInput {
+  readonly companyName: string;
+  readonly email: string;
+  readonly website: string;
+  /** Used for the row-unique fallback key. */
+  readonly sheetName: string;
+  readonly rowNumber: number;
+}
+
+/**
+ * Derive the outreach-target identity for a parsed row.
+ *
+ * Only a domain **plus** a name produces a mergeable key. Every weaker signal
+ * produces a row-unique key, so two ambiguous rows can never silently collapse.
+ */
+export function deriveAccountIdentity(input: IdentityInput): AccountIdentity {
+  const normalizedName = normalizeCompanyName(input.companyName);
+
+  // A corporate e-mail domain is accepted; a free provider identifies nobody.
+  const websiteDomain = normalizeDomain(input.website);
+  const mailDomain = emailDomain(input.email);
+  const domain =
+    websiteDomain ?? (mailDomain && !isFreeEmailDomain(mailDomain) ? mailDomain : null);
+
+  const rowKey = `row:${input.sheetName}#${input.rowNumber}`;
+
+  if (domain && normalizedName) {
+    return {
+      // Both signals in the key: same name + same domain is the same account,
+      // a different name under the same domain is a different account.
+      key: `acct:${domain}|${normalizedName}`,
+      signal: "DOMAIN_AND_NAME",
+      normalizedName,
+      domain,
+      organizationDomain: domain,
+      canAutoMerge: true,
+      ambiguity: null,
+    };
+  }
+
+  if (domain && !normalizedName) {
+    // Which unit of this organisation is unknowable. Two nameless rows on one
+    // domain may be two different hotels, so they stay apart.
+    return {
+      key: rowKey,
+      signal: "DOMAIN_ONLY",
+      normalizedName: "",
+      domain,
+      organizationDomain: domain,
+      canAutoMerge: false,
+      ambiguity: "DOMAIN_WITHOUT_NAME",
+    };
+  }
+
+  if (!domain && normalizedName) {
+    // A name on its own is not a confirming signal — two "Bistro" rows are not
+    // evidence of one business.
+    return {
+      key: rowKey,
+      signal: "NAME_ONLY",
+      normalizedName,
+      domain: null,
+      organizationDomain: null,
+      canAutoMerge: false,
+      ambiguity: "NAME_WITHOUT_DOMAIN",
+    };
+  }
+
+  const email = normalizeEmail(input.email);
+  return {
+    key: rowKey,
+    signal: email ? "EMAIL_ONLY" : "NONE",
+    normalizedName: "",
+    domain: null,
+    organizationDomain: null,
+    canAutoMerge: false,
+    ambiguity: "NO_IDENTITY_SIGNAL",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Review queue
+// ---------------------------------------------------------------------------
+
+export interface ReviewLocation {
+  readonly sheetName: string;
+  readonly rowNumber: number;
+  readonly label: string;
+}
+
 export interface DedupeReviewItem {
   readonly reason: AmbiguityReason;
   readonly signal: IdentitySignal;
-  readonly left: { readonly sheetName: string; readonly rowNumber: number; readonly label: string };
-  readonly right: { readonly sheetName: string; readonly rowNumber: number; readonly label: string } | null;
+  readonly left: ReviewLocation;
+  readonly right: ReviewLocation | null;
   readonly detail: string;
+  /** What a human is being asked to decide. */
+  readonly suggestedAction: string;
 }
 
 export interface IdentityRegistryEntry {
@@ -141,31 +204,59 @@ export interface IdentityRegistryEntry {
   readonly signal: IdentitySignal;
   readonly normalizedName: string;
   readonly domain: string | null;
-  readonly firstSeen: { readonly sheetName: string; readonly rowNumber: number; readonly label: string };
+  readonly organizationDomain: string | null;
+  readonly firstSeen: ReviewLocation;
 }
 
 /**
- * Accumulates identities across all sheets, detecting ambiguous cases as it
- * goes. Nothing is merged destructively: ambiguities are recorded for a human.
+ * Accumulates identities across all sheets and records every ambiguity.
+ *
+ * Nothing is ever merged destructively: the registry only groups rows whose
+ * identity keys are equal, and equal keys are only produced by the
+ * DOMAIN_AND_NAME rule.
  */
 export class IdentityRegistry {
   private readonly byKey = new Map<string, IdentityRegistryEntry>();
-  private readonly nameToKeys = new Map<string, Set<string>>();
   private readonly domainToNames = new Map<string, Set<string>>();
+  private readonly nameToDomains = new Map<string, Set<string>>();
   private readonly reviews: DedupeReviewItem[] = [];
-
   /**
-   * Register a row's identity.
-   * @returns whether this key was already known (i.e. the row joins an
-   *          existing company rather than creating a new one).
+   * Cross-row ambiguities are raised ONCE per affected domain (or name), not
+   * once per row. A reviewer needs "decathlon.cz hosts two named accounts",
+   * not the same sentence repeated for every row on that domain.
    */
+  private readonly raised = new Set<string>();
+
   register(
-    identity: CompanyIdentity,
-    location: { sheetName: string; rowNumber: number; label: string },
-  ): { readonly isNewCompany: boolean; readonly entry: IdentityRegistryEntry } {
+    identity: AccountIdentity,
+    location: ReviewLocation,
+  ): { readonly isNewAccount: boolean; readonly entry: IdentityRegistryEntry } {
     const existing = this.byKey.get(identity.key);
 
-    if (identity.signal === "ROW_FALLBACK" && !identity.normalizedName) {
+    // --- identity-level ambiguity (this row alone cannot be confirmed) ------
+    if (identity.ambiguity === "DOMAIN_WITHOUT_NAME") {
+      this.reviews.push({
+        reason: "DOMAIN_WITHOUT_NAME",
+        signal: identity.signal,
+        left: location,
+        right: null,
+        detail:
+          `row has the domain ${identity.domain} but no company name, so which ` +
+          `unit of that organisation it represents cannot be determined`,
+        suggestedAction: "add a company name, or merge this row manually",
+      });
+    } else if (identity.ambiguity === "NAME_WITHOUT_DOMAIN") {
+      this.reviews.push({
+        reason: "NAME_WITHOUT_DOMAIN",
+        signal: identity.signal,
+        left: location,
+        right: null,
+        detail:
+          `row has the name "${identity.normalizedName}" but no website and no ` +
+          `corporate e-mail domain, so the name cannot be confirmed`,
+        suggestedAction: "add a website or a corporate e-mail, or merge manually",
+      });
+    } else if (identity.ambiguity === "NO_IDENTITY_SIGNAL") {
       this.reviews.push({
         reason: "NO_IDENTITY_SIGNAL",
         signal: identity.signal,
@@ -173,64 +264,87 @@ export class IdentityRegistry {
         right: null,
         detail:
           "row has no website, no corporate e-mail domain and no company name; " +
-          "company identity cannot be determined automatically",
+          "account identity cannot be determined automatically",
+        suggestedAction: "complete the row, or merge manually",
       });
     }
 
-    // Same normalized name reached through different keys ⇒ possibly one firm.
-    if (identity.normalizedName) {
-      const keys = this.nameToKeys.get(identity.normalizedName) ?? new Set<string>();
-      if (keys.size > 0 && !keys.has(identity.key)) {
-        const otherKey = [...keys][0]!;
-        const other = this.byKey.get(otherKey);
-        this.reviews.push({
-          reason: "SAME_NAME_DIFFERENT_DOMAIN",
-          signal: identity.signal,
-          left: location,
-          right: other?.firstSeen ?? null,
-          detail:
-            `company name "${identity.normalizedName}" appears under two different ` +
-            `identity keys (${identity.key} and ${otherKey}); NOT merged automatically`,
-        });
-      }
-      keys.add(identity.key);
-      this.nameToKeys.set(identity.normalizedName, keys);
-    }
-
-    // Same domain with a clearly different name ⇒ group company or typo.
+    // --- cross-row ambiguity ------------------------------------------------
     if (identity.domain && identity.normalizedName) {
       const names = this.domainToNames.get(identity.domain) ?? new Set<string>();
-      if (names.size > 0 && !names.has(identity.normalizedName)) {
+      const others = [...names].filter((n) => n !== identity.normalizedName);
+      const domainKey = `SAME_DOMAIN_DIFFERENT_NAME:${identity.domain}`;
+      if (others.length > 0 && !this.raised.has(domainKey)) {
+        this.raised.add(domainKey);
         this.reviews.push({
           reason: "SAME_DOMAIN_DIFFERENT_NAME",
           signal: identity.signal,
           left: location,
-          right: this.byKey.get(identity.key)?.firstSeen ?? null,
+          right: this.firstSeenForName(identity.domain, others[0]!),
           detail:
-            `domain ${identity.domain} is shared by differently-named rows ` +
-            `("${identity.normalizedName}" vs "${[...names].join('", "')}"); ` +
-            `treated as ONE company because the domain match is deterministic`,
+            `domain ${identity.domain} is used by differently-named rows ` +
+            `("${identity.normalizedName}" vs "${others.join('", "')}"). Kept as ` +
+            `SEPARATE outreach targets — branches, hotels and franchises share a ` +
+            `domain but are distinct opportunities.`,
+          suggestedAction:
+            "confirm whether these are one account or several; merge only if truly identical",
         });
       }
       names.add(identity.normalizedName);
       this.domainToNames.set(identity.domain, names);
+
+      const domains = this.nameToDomains.get(identity.normalizedName) ?? new Set<string>();
+      const otherDomains = [...domains].filter((d) => d !== identity.domain);
+      const nameKey = `SAME_NAME_DIFFERENT_DOMAIN:${identity.normalizedName}`;
+      if (otherDomains.length > 0 && !this.raised.has(nameKey)) {
+        this.raised.add(nameKey);
+        this.reviews.push({
+          reason: "SAME_NAME_DIFFERENT_DOMAIN",
+          signal: identity.signal,
+          left: location,
+          right: null,
+          detail:
+            `name "${identity.normalizedName}" appears under different domains ` +
+            `(${identity.domain} vs ${otherDomains.join(", ")}); NOT merged automatically`,
+          suggestedAction: "confirm whether these are the same business",
+        });
+      }
+      domains.add(identity.domain);
+      this.nameToDomains.set(identity.normalizedName, domains);
     }
 
-    if (existing) return { isNewCompany: false, entry: existing };
+    if (existing) return { isNewAccount: false, entry: existing };
 
     const entry: IdentityRegistryEntry = {
       key: identity.key,
       signal: identity.signal,
       normalizedName: identity.normalizedName,
       domain: identity.domain,
+      organizationDomain: identity.organizationDomain,
       firstSeen: location,
     };
     this.byKey.set(identity.key, entry);
-    return { isNewCompany: true, entry };
+    return { isNewAccount: true, entry };
   }
 
-  get companyCount(): number {
+  private firstSeenForName(domain: string, name: string): ReviewLocation | null {
+    for (const entry of this.byKey.values()) {
+      if (entry.domain === domain && entry.normalizedName === name) return entry.firstSeen;
+    }
+    return null;
+  }
+
+  get accountCount(): number {
     return this.byKey.size;
+  }
+
+  /** Distinct organisations, i.e. distinct grouping domains. */
+  get organizationDomainCount(): number {
+    const domains = new Set<string>();
+    for (const entry of this.byKey.values()) {
+      if (entry.organizationDomain) domains.add(entry.organizationDomain);
+    }
+    return domains.size;
   }
 
   get reviewItems(): readonly DedupeReviewItem[] {

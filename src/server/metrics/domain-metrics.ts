@@ -12,6 +12,7 @@
 import type { BrandId, LeadEventType } from "@/server/domain";
 import type { UnitOfWork } from "@/server/repositories/types";
 import type { TransformOutput } from "@/server/transform/pipeline";
+import { assertSingleImportRun } from "@/server/transform/pipeline";
 
 /** A metric that may legitimately have no data behind it. */
 export type MetricValue =
@@ -37,8 +38,18 @@ export const NOT_RECORDED_REASONS = {
 } as const;
 
 export interface DomainMetrics {
-  /** Distinct real organisations. A company worked by 2 brands counts ONCE. */
+  /**
+   * Distinct outreach targets (accounts). One account worked by 2 brands counts
+   * ONCE. Four Clarion hotels on one domain count as FOUR — see
+   * `transform/dedupe.ts`.
+   */
   readonly uniqueCompanies: number;
+  /**
+   * Distinct shared-organisation domains. Reported ALONGSIDE `uniqueCompanies`
+   * so a group with many branches is visible without those branches ever being
+   * merged into one opportunity.
+   */
+  readonly uniqueOrganizationDomains: number;
   /** company × brand opportunities. That same company counts once PER brand. */
   readonly brandLeads: number;
   readonly uniqueContacts: number;
@@ -90,8 +101,13 @@ export interface DomainMetricsInput {
   readonly brandId?: BrandId;
 }
 
+/**
+ * @throws MixedSheetInputError when the transform output spans several imports.
+ */
 export function computeDomainMetrics(input: DomainMetricsInput): DomainMetrics {
   const { transform, brandId } = input;
+  // Same snapshot guarantee as the row metrics: one run, or no number at all.
+  assertSingleImportRun(transform);
   const work = input.work ?? null;
 
   const leads = brandId
@@ -116,8 +132,16 @@ export function computeDomainMetrics(input: DomainMetricsInput): DomainMetrics {
       ).length
     : transform.dedupeReview.length;
 
+  const organizationDomains = new Set(
+    transform.companies
+      .filter((c) => companyKeys.has(c.identityKey))
+      .map((c) => c.organizationDomain)
+      .filter((d): d is string => d !== null),
+  );
+
   return {
     uniqueCompanies: companyKeys.size,
+    uniqueOrganizationDomains: organizationDomains.size,
     brandLeads: leads.filter((l) => !l.isDuplicate).length,
     uniqueContacts: contactKeys.size,
     availableBrandLeads: leads.filter((l) => l.availability.isAvailable).length,

@@ -417,3 +417,95 @@ npm run lint           # eslint
 npm test               # unit + integration tests (no credentials needed)
 npm run verify:sheets  # MANUAL, read-only, needs real credentials
 ```
+
+---
+
+## 11. Phase 1.1 corrections
+
+A corrective interphase applied before any database work. Nothing was migrated,
+imported or written; Sheets stayed read-only.
+
+### 11.1 Deduplication was destructive
+
+Phase 1 used the registrable domain **alone** as a company identity, so every
+row sharing a domain collapsed into one record. Four Clarion hotels became one
+opportunity. Hotels, branches, franchises, brands and business units legitimately
+share a domain.
+
+New rule set — only **domain + name together** may auto-merge:
+
+| Situation | Behaviour |
+|---|---|
+| same normalized name + same domain | automatic match |
+| same domain, different name | separate accounts + review item |
+| same name, different domain | separate accounts + review item |
+| name only, no domain | row-unique + review item |
+| domain only, no name | row-unique + review item |
+| free-provider e-mail | never a company identifier |
+
+Identity keys changed from `domain:<d>` to `acct:<domain>|<name>`, so
+`TRANSFORM_RULES_VERSION` moved to `1.1.0` — runs made under 1.0.0 are not
+comparable and the version now travels on every `ImportRun`.
+
+Cross-row ambiguities are raised **once per affected domain or name**, not once
+per row, so a reviewer gets one actionable item instead of N copies.
+
+### 11.2 Company means "outreach target", not "legal entity"
+
+The smallest safe change was taken deliberately. A full `Organization` /
+`Account` split would have churned entities, repositories, the DDL, the pipeline,
+every metric and every test, while the actual defect was a single identity rule.
+`Company` therefore keeps its name, its **meaning** changes to business account,
+and a new `organizationDomain` field groups siblings for reporting **without ever
+merging them**. A dedicated `Organization` entity remains a clean future step —
+the grouping key already carries the information.
+
+### 11.3 ImportRun — a real snapshot boundary
+
+Every read of the spreadsheet is now an `ImportRun` (`RUNNING` → `COMPLETED` /
+`FAILED`) carrying `spreadsheetId`, `transformRulesVersion`, counts
+(`fetchedRows`, `validRows`, `rejectedRows`, `ambiguousRows`) and an error.
+
+- every `SheetSourceRow` has a mandatory `importRunId`;
+- `transformSheets` throws `MixedSheetInputError` on inputs from two runs;
+- `assertSingleImportRun` guards both metric entry points;
+- `resolveMetricsSnapshot` picks the latest `COMPLETED` run; a `RUNNING` or
+  `FAILED` run is never reported and never used as a fallback;
+- requesting a non-completed run explicitly throws
+  `ImportRunNotReportableError`;
+- a finished run cannot be rewritten.
+
+### 11.4 The availability funnel is explicit
+
+One opaque "available" number became the steps that compose it: `rawLeadRows`,
+`contactedRows`, `uncontactedRows`, `invalidRows`, `blockedRows`,
+`duplicateRows`, `availableRows`, `availableBrandLeads`.
+
+`repliedRows` is **not** part of the subtraction — a reply comes from an
+already-contacted lead, so `contactedRows` removed it already. Exclusions are
+counted only among the uncontacted, so no row leaves the funnel twice.
+
+### 11.5 The 2 014 benchmark is disputed, not authoritative
+
+`2 247 − 211 = 2 036`, not `2 014`; the 22 gap equals the reply count, which
+suggests replies were subtracted a second time. `availableRows` is now `null` in
+every benchmark (so it is never compared against), and the supplied values are
+preserved only as documentation in `DISPUTED_AVAILABLE_ROWS` with the reason. The
+real figure must come from the read-only pipeline over live data.
+
+### 11.6 Fixture impact
+
+The fixture grew from 10 to 11 source rows to cover the new cases, and the
+expected outputs changed because the rules changed:
+
+| Figure | Phase 1 | Phase 1.1 | Why |
+|---|--:|--:|---|
+| source rows | 10 | 11 | added a true-duplicate row |
+| lead rows | 9 | 10 | same |
+| accounts | 7 | 8 | `Decathlon` and `Decathlon CZ` on one domain are now two accounts |
+| organisation domains | — | 6 | new metric |
+| brand leads | 8 | 9 | the extra account brings its own opportunity |
+| duplicates | 1 | 1 | now only the genuine same-name-same-domain row |
+| review items | 1 | 2 | shared domain + a name-without-domain row |
+| available rows | 4 | 5 | one more uncontacted account |
+| availableBrandLeads | 3 | 4 | same |

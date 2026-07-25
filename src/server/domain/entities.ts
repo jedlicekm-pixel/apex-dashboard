@@ -22,6 +22,7 @@ import type {
   DataOrigin,
   DeliveryStatus,
   EventSource,
+  ImportRunStatus,
   InboundClassification,
   LeadEventType,
   MailboxProvider,
@@ -45,6 +46,7 @@ export type MailboxId = string;
 export type SentMessageId = string;
 export type InboundMessageId = string;
 export type LeadEventId = string;
+export type ImportRunId = string;
 
 /** ISO-8601 timestamp string. Matches the existing codebase convention. */
 export type IsoDateTime = string;
@@ -117,6 +119,19 @@ export interface Mailbox {
 // Company / contact / brand lead
 // ---------------------------------------------------------------------------
 
+/**
+ * An outreach target — a business account.
+ *
+ * PHASE 1.1 SEMANTIC CHANGE: this is deliberately NOT "one legal entity".
+ * Hotels, branches, franchises, brands and business units share a domain while
+ * being separate opportunities, so four Clarion hotels are four Companies even
+ * though they answer on one website. `organizationDomain` groups them for
+ * reporting without ever merging them.
+ *
+ * A dedicated `Organization` entity is the natural next step; it was not
+ * introduced here because the grouping key already carries the information and
+ * the split would have churned every layer for no additional safety.
+ */
 export interface Company {
   readonly id: CompanyId;
   readonly displayName: string;
@@ -126,8 +141,14 @@ export interface Company {
   /** Registrable domain extracted from the website, e.g. `decathlon.cz`. */
   readonly primaryDomain: string | null;
   /**
-   * Strongest deterministic identity signal available for this company, used
-   * for future deduplication. See `transform/dedupe.ts`.
+   * Domain shared with sibling accounts of the same organisation. Used for
+   * GROUPING and reporting only — never as a merge key.
+   */
+  readonly organizationDomain: string | null;
+  /**
+   * Deterministic identity key. Only a domain **plus** a name produces a
+   * mergeable key; every weaker signal yields a row-unique key.
+   * See `transform/dedupe.ts`.
    */
   readonly identityKey: string;
   readonly origin: DataOrigin;
@@ -246,6 +267,55 @@ export interface LeadEvent {
 }
 
 // ---------------------------------------------------------------------------
+// Import runs
+// ---------------------------------------------------------------------------
+
+/**
+ * One read of the source spreadsheet — an immutable snapshot boundary.
+ *
+ * Why this exists: without it, a partially-loaded read and a complete one can
+ * blend into a single set of figures, and the dashboard silently reports a
+ * number that never existed at any point in time. Every `SheetSourceRow`
+ * belongs to exactly one run, and production metrics are always computed from
+ * ONE run whose status is COMPLETED.
+ */
+export interface ImportRun {
+  readonly id: ImportRunId;
+  readonly startedAt: IsoDateTime;
+  /** Set when the run reaches a terminal state; `null` while RUNNING. */
+  readonly completedAt: IsoDateTime | null;
+  readonly status: ImportRunStatus;
+  readonly spreadsheetId: string;
+  /**
+   * Version of the transformation rules that produced this run. Two runs made
+   * with different rules are not comparable, so the version travels with the
+   * data instead of being assumed.
+   */
+  readonly transformRulesVersion: string;
+  readonly counts: ImportRunCounts;
+  /** Failure reason, free of secret material. `null` on success. */
+  readonly error: string | null;
+}
+
+export interface ImportRunCounts {
+  /** Every row returned by the API, blanks included. */
+  readonly fetchedRows: number;
+  /** Rows that parsed into a usable lead. */
+  readonly validRows: number;
+  /** Rows rejected — not a lead row, or a validation error. */
+  readonly rejectedRows: number;
+  /** Rows whose account identity could not be determined deterministically. */
+  readonly ambiguousRows: number;
+}
+
+export const EMPTY_IMPORT_RUN_COUNTS: ImportRunCounts = {
+  fetchedRows: 0,
+  validRows: 0,
+  rejectedRows: 0,
+  ambiguousRows: 0,
+};
+
+// ---------------------------------------------------------------------------
 // Source lineage
 // ---------------------------------------------------------------------------
 
@@ -255,6 +325,11 @@ export interface LeadEvent {
  * on the dashboard can be walked back to its origin.
  */
 export interface SheetSourceRow {
+  /**
+   * The import this row belongs to. Mandatory: a metric must never mix rows
+   * from two different reads of the spreadsheet.
+   */
+  readonly importRunId: ImportRunId;
   readonly spreadsheetId: string;
   readonly sheetName: string;
   /** 1-based row number as shown in the Google Sheets UI. */

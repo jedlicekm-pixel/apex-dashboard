@@ -89,25 +89,32 @@ CREATE UNIQUE INDEX mailbox_address_unique
 -- Company / contact / brand lead
 -- --------------------------------------------------------------------------
 
+-- PHASE 1.1: `company` is an OUTREACH TARGET (a business account), not
+-- necessarily a legal entity. Four Clarion hotels on one domain are four rows
+-- here. `organization_domain` groups siblings for reporting and must NEVER be
+-- used as a merge key.
 CREATE TABLE company (
-    id              TEXT PRIMARY KEY,
-    display_name    TEXT NOT NULL,
-    normalized_name TEXT NOT NULL,
-    website         TEXT,
-    primary_domain  TEXT,
-    -- Strongest deterministic identity signal found for this company.
-    -- Unique so two rows cannot claim the same identity, while ambiguous rows
-    -- are routed to manual review instead of being merged automatically.
-    identity_key    TEXT NOT NULL,
-    origin          TEXT NOT NULL DEFAULT 'UNKNOWN',
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    id                  TEXT PRIMARY KEY,
+    display_name        TEXT NOT NULL,
+    normalized_name     TEXT NOT NULL,
+    website             TEXT,
+    primary_domain      TEXT,
+    organization_domain TEXT,
+    -- Deterministic identity. Only "domain + name" yields a mergeable key;
+    -- weaker signals get a row-unique key so ambiguous rows never collapse.
+    identity_key        TEXT NOT NULL,
+    origin              TEXT NOT NULL DEFAULT 'UNKNOWN',
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT company_identity_key_unique UNIQUE (identity_key)
 );
 
 CREATE INDEX company_normalized_name_idx ON company (normalized_name);
 CREATE INDEX company_primary_domain_idx  ON company (primary_domain)
     WHERE primary_domain IS NOT NULL;
+-- Supports "show me every account under this organisation" without merging.
+CREATE INDEX company_organization_domain_idx ON company (organization_domain)
+    WHERE organization_domain IS NOT NULL;
 
 -- Contacts hang off the company, not off the brand lead, so a company worked
 -- by several brands does not get duplicated contact rows.
@@ -300,8 +307,45 @@ CREATE TRIGGER lead_event_no_delete
 -- came from, including rows that were rejected — so any dashboard number can be
 -- walked back to its origin.
 
+-- --------------------------------------------------------------------------
+-- Import runs (snapshot boundary)
+-- --------------------------------------------------------------------------
+-- Every read of the spreadsheet is one run. Production metrics ALWAYS come from
+-- exactly one run whose status is COMPLETED — blending two reads would publish
+-- a figure that was never true at any point in time.
+
+CREATE TABLE import_run (
+    id                      TEXT PRIMARY KEY,
+    started_at              TIMESTAMPTZ NOT NULL,
+    completed_at            TIMESTAMPTZ,
+    status                  TEXT NOT NULL DEFAULT 'RUNNING',
+    spreadsheet_id          TEXT NOT NULL,
+    -- Runs made with different rules are not comparable, so the version travels
+    -- with the data instead of being assumed.
+    transform_rules_version TEXT NOT NULL,
+    fetched_rows            INTEGER NOT NULL DEFAULT 0,
+    valid_rows              INTEGER NOT NULL DEFAULT 0,
+    rejected_rows           INTEGER NOT NULL DEFAULT 0,
+    ambiguous_rows          INTEGER NOT NULL DEFAULT 0,
+    error                   TEXT,
+    CONSTRAINT import_run_status_check
+        CHECK (status IN ('RUNNING', 'COMPLETED', 'FAILED')),
+    -- A terminal run must have a completion time; a running one must not.
+    CONSTRAINT import_run_completed_at_check
+        CHECK ((status = 'RUNNING') = (completed_at IS NULL)),
+    -- Only a failure carries an error message.
+    CONSTRAINT import_run_error_check
+        CHECK (status = 'FAILED' OR error IS NULL)
+);
+
+-- Drives "latest COMPLETED run", the default metrics snapshot.
+CREATE INDEX import_run_completed_idx ON import_run (completed_at DESC)
+    WHERE status = 'COMPLETED';
+
 CREATE TABLE sheet_source_row (
     id              BIGSERIAL PRIMARY KEY,
+    -- Mandatory: a source row always belongs to exactly one snapshot.
+    import_run_id   TEXT NOT NULL REFERENCES import_run(id),
     spreadsheet_id  TEXT NOT NULL,
     sheet_name      TEXT NOT NULL,
     row_number      INTEGER NOT NULL,
@@ -316,12 +360,16 @@ CREATE TABLE sheet_source_row (
     validation_errors   JSONB NOT NULL DEFAULT '[]'::jsonb,
     validation_warnings JSONB NOT NULL DEFAULT '[]'::jsonb,
     dedupe_warnings     JSONB NOT NULL DEFAULT '[]'::jsonb,
+    -- One row per location per run: re-reading the sheet creates a new run,
+    -- never an in-place overwrite of an earlier snapshot.
     CONSTRAINT sheet_source_row_location_unique
-        UNIQUE (spreadsheet_id, sheet_name, row_number, fetched_at)
+        UNIQUE (import_run_id, spreadsheet_id, sheet_name, row_number)
 );
 
 CREATE INDEX sheet_source_row_lead_idx  ON sheet_source_row (brand_lead_id);
 CREATE INDEX sheet_source_row_sheet_idx ON sheet_source_row (spreadsheet_id, sheet_name);
+-- The only access path metrics may use: rows of ONE run.
+CREATE INDEX sheet_source_row_run_idx   ON sheet_source_row (import_run_id);
 
 -- --------------------------------------------------------------------------
 -- Manual review queue for ambiguous deduplication

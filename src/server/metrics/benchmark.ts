@@ -17,10 +17,52 @@ export interface BenchmarkFigures {
   readonly leadRows: number;
   readonly contactedRows: number;
   readonly repliedRows: number;
+  /**
+   * PHASE 1.1: `null` everywhere the figure is DISPUTED — see
+   * `DISPUTED_AVAILABLE_ROWS`. A null benchmark compares to `matches: null`,
+   * so nothing is ever asserted against a number we do not trust.
+   */
   readonly availableRows: number | null;
   /** Clients recorded in the source. Zero by definition — see docs. */
   readonly recordedClients: 0;
 }
+
+/**
+ * Availability figures the business supplied that are NOT authoritative.
+ *
+ * Effitex: 2 247 lead rows − 211 contacted = 2 036, but the supplied figure is
+ * 2 014. The gap is 22, which is exactly the reply count. Replies come from
+ * rows that were already contacted, so they have been removed by the contacted
+ * step already — subtracting them again double-counts. The supplied number is
+ * therefore treated as disputed, and the real value must be produced by the
+ * read-only pipeline over the actual data.
+ *
+ * These values are kept only so the discrepancy stays documented. They must
+ * never be compared against, and never displayed as a result.
+ */
+export const DISPUTED_AVAILABLE_ROWS: Readonly<
+  Record<string, { readonly supplied: number; readonly reason: string }>
+> = {
+  effitex: {
+    supplied: 2014,
+    reason:
+      "2 247 − 211 = 2 036, not 2 014; the 22 difference equals the reply count, " +
+      "which would mean replies were subtracted a second time",
+  },
+  replion: {
+    supplied: 85,
+    reason:
+      "100 − 15 = 85 is arithmetically consistent, but it is derived by the same " +
+      "unverified method as the Effitex figure, so it is not treated as authoritative either",
+  },
+};
+
+/**
+ * Hard rule for every consumer of this module: a benchmark is a verification
+ * sample. It must never be rendered as a production figure and must never be
+ * used as a fallback when the live pipeline produces no value.
+ */
+export const BENCHMARK_IS_NOT_A_PRODUCTION_RESULT = true as const;
 
 export interface SheetBenchmark extends BenchmarkFigures {
   readonly sheetName: string;
@@ -39,7 +81,8 @@ export const SHEET_BENCHMARKS: readonly SheetBenchmark[] = [
     leadRows: 100,
     contactedRows: 15,
     repliedRows: 4,
-    availableRows: 85,
+    // Disputed — see DISPUTED_AVAILABLE_ROWS.
+    availableRows: null,
     recordedClients: 0,
   },
   {
@@ -109,14 +152,17 @@ export const BRAND_BENCHMARKS: Readonly<Record<BrandId, BenchmarkFigures>> = {
     leadRows: 2247,
     contactedRows: 211,
     repliedRows: 22,
-    availableRows: 2014,
+    // Was 2 014. Removed from the authoritative expectations in Phase 1.1 —
+    // see DISPUTED_AVAILABLE_ROWS. The real value comes from the pipeline.
+    availableRows: null,
     recordedClients: 0,
   },
   replion: {
     leadRows: 100,
     contactedRows: 15,
     repliedRows: 4,
-    availableRows: 85,
+    // Was 85. Same unverified derivation, so also not authoritative.
+    availableRows: null,
     recordedClients: 0,
   },
   // Eniq and Speekly have no lead sheet and no outreach mailbox yet. These
@@ -129,7 +175,8 @@ export const TOTAL_BENCHMARK: BenchmarkFigures = {
   leadRows: 2347,
   contactedRows: 226,
   repliedRows: 26,
-  availableRows: 2099,
+  // Was 2 099 (2 014 + 85). Both components are disputed, so the total is too.
+  availableRows: null,
   recordedClients: 0,
 };
 
@@ -195,5 +242,5 @@ export const DELTA_EXPLANATIONS: readonly string[] = [
   "rows were added to or removed from a sheet, shifting the lead-row count",
   "a `First Email SENT?` cell holds a value that is not an exact `SENT` match — such rows are reported as warnings",
   "a `Lead Status` value is outside the known vocabulary and is therefore counted as neither replied nor excluded",
-  "the benchmark `availableRows` figure may have been computed with a slightly different exclusion set than lead-rows minus contacted minus excluded",
+  "account counts (not row counts) changed in Phase 1.1: a domain shared by differently-named rows no longer collapses into one account, so branches, hotels and franchises are now counted separately",
 ];

@@ -11,9 +11,11 @@ import {
 } from "@/server/sheets/legacy-row-parser";
 import { FIXTURE_FETCHED_AT, LEGACY_HEADER_ROW } from "../fixtures/legacy-sheets";
 
+
 const headerMap = buildHeaderMap(LEGACY_HEADER_ROW);
 
 const context = {
+  importRunId: "import-test-1",
   spreadsheetId: "sheet-id",
   sheetName: "MIKESKA FIRMY LEADY",
   brandId: "effitex" as const,
@@ -134,6 +136,7 @@ describe("parseLegacyRow", () => {
       42,
       context,
     );
+    expect(parsed.lineage.importRunId).toBe("import-test-1");
     expect(parsed.lineage.spreadsheetId).toBe("sheet-id");
     expect(parsed.lineage.sheetName).toBe("MIKESKA FIRMY LEADY");
     expect(parsed.lineage.rowNumber).toBe(42);

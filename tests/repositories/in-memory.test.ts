@@ -17,7 +17,8 @@ function company(id: string, name = id): Company {
     normalizedName: name.toLowerCase(),
     website: null,
     primaryDomain: `${name.toLowerCase()}.cz`,
-    identityKey: `domain:${name.toLowerCase()}.cz`,
+    organizationDomain: `${name.toLowerCase()}.cz`,
+    identityKey: `acct:${name.toLowerCase()}.cz|${name.toLowerCase()}`,
     origin: "LEGACY_SHEETS",
     timestamps: TS,
   };
