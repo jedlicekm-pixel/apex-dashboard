@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { DashboardSnapshot } from "@/server/dashboard/contract";
 import { periodChangePct } from "@/server/dashboard/derive";
+import { num } from "./format";
 import { MetricCard } from "./metric-card";
 
 const STOCK_CONTEXT = "stav k dnešnímu dni";
@@ -40,10 +41,19 @@ export function KpiGrid({ snapshot }: { snapshot: DashboardSnapshot }) {
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7">
+      {/*
+        The headline figure is UNIQUE accounts. The assignment count and the
+        multi-owner count are spelled out in the hint, because one account can be
+        worked by several owners and the two numbers are genuinely different.
+      */}
       <MetricCard
         label="Obchodní účty"
-        value={stock.businessAccounts}
-        hint="Unikátní firemní účty. Jedna firma oslovená dvěma brandy se počítá jednou za každý brand."
+        value={stock.accounts.uniqueAccounts}
+        hint={
+          `Unikátní obchodní účty. ${num(stock.accounts.assignedAccounts)} přiřazení ` +
+          `účet–owner, z toho ${num(stock.accounts.multiOwnerAccounts)} účtů má víc ownerů ` +
+          `(v celkovém počtu se každý počítá jen jednou).`
+        }
         icon={Building2}
         accent="245 80% 66%"
         contextLabel={STOCK_CONTEXT}

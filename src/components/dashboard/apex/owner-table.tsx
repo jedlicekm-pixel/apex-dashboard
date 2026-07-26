@@ -53,10 +53,37 @@ export function OwnerTable({ owners }: { owners: readonly OwnerPerformance[] }) 
       helper.accessor("brandDisplayName", { id: "brand", header: "Brand" }),
       // Every numeric column formats explicitly, so no cell can fall through to
       // an unformatted raw number.
-      helper.accessor((row) => row.stock.businessAccounts, {
+      /*
+        "Přiřazené účty", not "Účty": this counts account–owner assignments, so a
+        shared account appears in more than one row and the column sums to MORE
+        than the global unique-account figure. Labelling it "Účty" would present
+        two different metrics under one name.
+      */
+      helper.accessor((row) => row.stock.accounts.assignedAccounts, {
         id: "accounts",
-        header: "Účty",
-        cell: (ctx) => num(ctx.getValue()),
+        header: "Přiřazené účty",
+        cell: (ctx) => (
+          <span
+            title={
+              `Účty přiřazené tomuto ownerovi. Sdílené účty se objeví u více ownerů, ` +
+              `takže součet sloupce může být vyšší než počet unikátních účtů.`
+            }
+          >
+            {num(ctx.getValue())}
+          </span>
+        ),
+      }),
+      helper.accessor((row) => row.sharedAccounts, {
+        id: "shared",
+        header: "Z toho sdílené",
+        cell: (ctx) => (
+          <span
+            className={ctx.getValue() > 0 ? undefined : "text-muted-foreground"}
+            title="Účty, které pod stejným brandem vede i jiný owner."
+          >
+            {num(ctx.getValue())}
+          </span>
+        ),
       }),
       helper.accessor((row) => row.stock.availableBrandLeads, {
         id: "available",
@@ -126,13 +153,15 @@ export function OwnerTable({ owners }: { owners: readonly OwnerPerformance[] }) 
       <CardHeader className="pb-3">
         <CardTitle>Výkon podle ownerů</CardTitle>
         <CardDescription>
-          Účty a dostupné leady jsou stav k dnešnímu dni, ostatní hodnoty za
-          zvolené období. Klikem na hlavičku lze řadit.
+          Přiřazené účty a dostupné leady jsou stav k dnešnímu dni, ostatní
+          hodnoty za zvolené období. Jeden účet může vést více ownerů, takže
+          součet sloupce Přiřazené účty může být vyšší než počet unikátních
+          obchodních účtů v KPI. Klikem na hlavičku lze řadit.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-sm">
+          <table className="w-full min-w-[1060px] text-sm">
             <thead>
               {table.getHeaderGroups().map((group) => (
                 <tr key={group.id} className="border-b border-border">

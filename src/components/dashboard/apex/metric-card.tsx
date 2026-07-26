@@ -42,7 +42,13 @@ export function MetricCard({
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">
+          {/*
+            `break-words` matters at 1366 px: seven cards in one row leave the
+            label about 62 px, and "DOMLUVENÉ SCHŮZKY" is a single 69 px word
+            once uppercase letter-spacing is applied, so it spilled past the
+            card padding. Breaking the word keeps it inside its own box.
+          */}
+          <p className="text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground break-words">
             {label}
           </p>
           <p className="text-2xl font-semibold tabular leading-none tracking-tight">
@@ -63,7 +69,9 @@ export function MetricCard({
 
       <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
 
-      <div className="mt-auto flex items-center gap-2">
+      {/* Wraps rather than overflowing when the badge and the context label
+          together exceed the card width at narrower desktop sizes. */}
+      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
         {hasChange ? (
           <span
             title={changeTitle}

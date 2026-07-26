@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isLegacySyncRoute } from "@/components/legacy/legacy-sync-routes";
 import { Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/use-app-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -19,7 +20,7 @@ export function AutoImporter() {
   const importLeads = useAppStore((s) => s.importLeads);
   const markSeeded = useAppStore((s) => s.markSeededOutreach);
   const pathname = usePathname();
-  const allowToast = pathname === "/";
+  const allowToast = isLegacySyncRoute(pathname);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">(
     "idle",
   );

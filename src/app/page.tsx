@@ -17,10 +17,8 @@ import { DashboardOverview } from "@/components/dashboard/apex/dashboard-overvie
  * re-runs the same server-side derivation. That keeps one implementation of
  * every business definition and makes the controls genuinely functional.
  *
- * The previous personal-productivity overview components (`kpi-card`,
- * `ai-summary`, `dashboard-charts`) are intentionally left in the repository
- * untouched — nothing else is removed, this route simply now renders the
- * company dashboard that the project is for.
+ * The owner breakdown and data-quality panel live on `/performance`, which
+ * renders the same snapshot at more depth. See `dashboard-overview.tsx`.
  */
 
 /** Env and filters are read per request; never statically prerendered. */

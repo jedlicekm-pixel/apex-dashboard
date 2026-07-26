@@ -509,3 +509,174 @@ expected outputs changed because the rules changed:
 | review items | 1 | 2 | shared domain + a name-without-domain row |
 | available rows | 4 | 5 | one more uncontacted account |
 | availableBrandLeads | 3 | 4 | same |
+
+---
+
+## 12. Phase 1.2 corrections — runtime hardening and legacy cleanup
+
+This interphase fixed defects found by actually running the dashboard, plus one
+data-model error. No feature was added and no live data was connected.
+
+### 12.1 `indexedDB is not defined` during SSR
+
+**Root cause.** `src/lib/idb-storage.ts` is marked `"use client"`, which puts it
+in the client bundle but does **not** prevent it from executing during server
+rendering. The zustand store is created at module scope
+(`src/store/use-app-store.ts`), so `persist` ran its rehydration on the server as
+well: `getItem` resolved to `null`, the `onRehydrateStorage` callback called
+`setHydrated(true)`, that state change triggered a persist write, and `setItem`
+reached `idb-keyval`.
+
+`idb-keyval` builds its default store **lazily** — `get`/`set`/`del` take
+`customStore = defaultGetStore()` as a *default parameter*, so importing the
+module touches nothing. The first real call, however, runs
+`createStore('keyval-store', 'keyval')` → `indexedDB.open(...)`, which on Node is
+`ReferenceError: indexedDB is not defined`. The old `setItem` rethrew it, so every
+render also produced an `unhandledRejection`.
+
+**Fix.** Guard each entry point with
+`typeof window !== "undefined" && typeof indexedDB !== "undefined"`. On the server
+the adapter is an honest no-op: reads return `null` rather than inventing state,
+writes resolve rather than rejecting. A write that fails in a real browser falls
+back to localStorage and only surfaces the error if that fallback also failed —
+rethrowing after a successful write was itself a source of spurious rejections.
+
+**Deliberately unchanged.** The default `get`/`set`/`del` are still called with no
+custom store, so the database (`keyval-store`) and object store (`keyval`) names
+are byte-identical and existing browser data is untouched. Verified in a real
+browser: after seeding, `keyval-store` / `keyval` / key `apex-os-store` holds
+32 788 leads (≈9.8 MB), schema version 14.
+
+### 12.2 Legacy notices parked over the dashboard
+
+**Root cause.** Four one-shot legacy components (`AutoImporter`, `NoteSyncer`,
+`NoteSyncerV2`, `ColorSyncer`) were mounted globally in the app shell and each
+gated its own floating notice on `pathname === "/"` — a leftover from when `/`
+was the personal overview. On the company dashboard they therefore all fired at
+once, matching over ~32 800 leads, and `NoteSyncerV2` and `ColorSyncer` share the
+`bottom-36` position, so they stacked on top of each other over the funnel.
+
+**Fix.** The mount itself is route-scoped. `LegacyLeadSyncers` renders them only
+when `isLegacySyncRoute(usePathname())` matches, and each component's notice is
+gated on the same predicate. The predicate lives in its own module
+(`legacy-sync-routes.ts`) so the syncers can import it without an import cycle.
+
+**Accepted impact.** The one-shot seed now runs on the first visit to
+`/cold-calling` instead of on any page. Persisted `synced*` flags plus the
+`triggered` refs keep it from repeating. This is documented in
+`docs/HOW-TO-RUN-DASHBOARD.md`.
+
+### 12.3 `/favicon.ico` 404
+
+No icon was declared at all, so the browser probed `/favicon.ico`. Fixed by
+adding an original `src/app/icon.svg` (a rounded tile with an ascending chevron;
+no third-party mark, no network request) and declaring it in the layout metadata.
+The served HTML now carries `<link rel="icon" href="/icon.svg">` and
+`rel="shortcut icon"`; a real browser session made **zero** requests to
+`/favicon.ico`. The route `/favicon.ico` still returns 404 when requested
+directly — nothing requests it.
+
+### 12.4 `/performance` was a second, contradicting dashboard
+
+The route rendered a personal-productivity page (calls, habits, focus hours) that
+read the store's `metrics` array, which a store migration had permanently
+emptied. It showed nothing useful while presenting itself as "Výkon" right next
+to a company dashboard with real (preview) figures — two disagreeing sources of
+truth.
+
+It is now a thin server component over the **same** `getDashboardSnapshot()`, and
+the split between the two routes is by depth, not by data:
+
+| Route | Answers | Sections |
+|---|---|---|
+| `/` | how are we doing | KPIs, aggregate trend, aggregate funnel, brand table |
+| `/performance` | where exactly | per-brand funnels, per-brand trends, owner table, data quality |
+
+The owner table and the data-quality panel **moved** rather than being copied, so
+neither page is a hollow duplicate of the other. Filters carry across both links.
+
+Removed with the old page: `components/performance/perf-heatmap.tsx` and
+`analytics.ts#performanceHeatmap`. The heatmap measured nothing — it synthesised
+an hour × weekday matrix by spreading a daily call count over a hard-coded bell
+curve, so its "best calling hours" were an artefact of the formula.
+`statusBreakdown()` was removed at the same time; it had no consumer anywhere.
+Also removed as unreferenced after commit `733c8c6`:
+`components/dashboard/kpi-card.tsx`, `ai-summary.tsx`, `dashboard-charts.tsx`.
+
+### 12.5 The account model counted shared accounts once per owner
+
+**Root cause.** Every lane carried a scalar `businessAccounts` count and the
+aggregate simply added them. Several Effitex owners work overlapping slices of the
+same account list, so the headline figure counted a shared account once per owner
+— while the owner table implied each owner had an exclusive book of business.
+
+**Fix — a real identity model, not a correction factor.** Each lane now owns a
+half-open range in its **brand's** account index space, and the three figures are
+set operations:
+
+```text
+uniqueAccounts     = |union of ranges|
+assignedAccounts   = sum of |range|
+multiOwnerAccounts = |part covered by 2 or more ranges|
+```
+
+Union and multi-cover come from a boundary sweep (`coverage()`): cut at every
+endpoint, count covering ranges per elementary segment. That is order-independent
+and correct for three or more owners on one account, which pairwise subtraction
+is not. Ranges are grouped per brand before any arithmetic, because an Effitex
+index and a Replion index are different identities.
+
+`addStock()` was deleted. Row counts add, account counts do not, so every
+aggregate calls `stockForLanes(lanes)` with the full lane set for its level and
+derives account figures from identities instead of accumulating them.
+
+Preview dataset figures:
+
+| Scope | Unique accounts | Assignments | Shared |
+|---|--:|--:|--:|
+| Effitex | 2 316 | 2 491 | 175 |
+| Replion | 388 | 388 | 0 |
+| Eniq | 154 | 154 | 0 |
+| Speekly | 88 | 88 | 0 |
+| **Company** | **2 946** | **3 121** | **175** |
+
+Two invariants are asserted in `tests/dashboard/multi-owner-accounts.test.ts`:
+the per-owner `sharedAccounts` sum to `2 x multiOwnerAccounts` (each shared
+account is seen from both sides), and flow metrics are provably unchanged by the
+account model.
+
+**Terminology.** `OwnerPerformance` gained `sharedAccounts`, and the owner table
+renders "Přiřazené účty" plus "Z toho sdílené", with a card description stating
+that the column may sum higher than the unique-account KPI. The KPI and the brand
+table report unique accounts. `businessAccounts` no longer exists in the contract.
+
+### 12.6 KPI label overflow at 1366 px
+
+Seven KPI cards in one row leave the label roughly 62 px, and "DOMLUVENÉ SCHŮZKY"
+is a single ~69 px word once uppercase letter-spacing is applied, so it spilled
+past the card padding. Fixed with `break-words` on the label and `flex-wrap` on
+the change row. Verified: zero clipped elements at 1600 / 1366 / 768 / 390 px on
+both routes, and no horizontal document scrolling at any of them. Wide tables
+overflow inside their own `overflow-x-auto` container, which is intended.
+
+### 12.7 What was verified in a real browser
+
+Driven over the Chrome DevTools Protocol against `npm run dev`, logging in
+through the real form. Across `/login`, `/`, `/performance`, `/?period=3m`,
+`/?period=12m`, `/?brand=effitex`, `/?brand=replion&period=3m`,
+`/performance?brand=effitex&period=12m` and `/cold-calling`:
+
+- 0 console errors, 0 console warnings, 0 uncaught exceptions
+- 0 failed requests and no response with status >= 400
+- 0 requests to `/favicon.ico`; `<title>` is `Apex Dashboard` everywhere
+- no `NaN` and no `Infinity` in any rendered page
+- `/` watched for 60 s on a fresh browser profile: no legacy notice ever appeared
+- `/cold-calling`: the notice does appear ("Naimportováno 32 788 leadů") and the
+  data is persisted, so route-scoping did not disable the legacy work
+- returning to `/`, including via client-side navigation, stays clean
+- the server log for the same session contains no `indexedDB is not defined` and
+  no `unhandledRejection`
+
+The empty state was verified on a second server started with
+`DASHBOARD_PREVIEW_MODE=false`: mode `unavailable`, label "Zdroj nepřipojen", no
+preview badge, dashes instead of numbers.

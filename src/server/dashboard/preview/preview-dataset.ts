@@ -57,6 +57,38 @@ export const PREVIEW_MONTHS: readonly string[] = [
 ];
 
 /**
+ * A half-open span of account indexes, `[from, to)`.
+ *
+ * ===========================================================================
+ * HOW ACCOUNTS GET AN IDENTITY
+ * ===========================================================================
+ * One business account can be worked by several owners. A per-owner account
+ * COUNT cannot express that — summing counts silently counts a shared account
+ * once per owner, which is exactly how the old total came out inflated.
+ *
+ * So each lane owns a span of account indexes inside its brand's account space.
+ * Owners who share accounts have OVERLAPPING spans, which gives real set
+ * identity: the union is the number of distinct accounts, the sum of lengths is
+ * the number of account–owner assignments, and the doubly-covered part is the
+ * multi-owner accounts. Deduplication is therefore set arithmetic over stable
+ * identities, never a division or an estimate.
+ *
+ * Spans are compact — nine integer pairs instead of thousands of literal ids —
+ * and the account space is scoped PER BRAND, so an index only means something
+ * together with its `brandId` (conceptually `effitex:1234`). Cross-brand company
+ * identity is a separate concern, handled by the domain layer's Company vs
+ * BrandLead split rather than here.
+ */
+export interface AccountRange {
+  readonly from: number;
+  readonly to: number;
+}
+
+export function rangeLength(range: AccountRange): number {
+  return Math.max(0, range.to - range.from);
+}
+
+/**
  * Seed row = one outreach lane. `ownerId: null` means the brand has aggregated
  * activity but no assigned outreach owner and no mailbox yet — which is the
  * real situation for Eniq and Speekly. No fake owner names or mailbox addresses
@@ -85,7 +117,7 @@ interface PreviewSeedRow {
 
   /** Stock figures. */
   readonly rawLeadRows: number;
-  readonly businessAccounts: number;
+  readonly accountRange: AccountRange;
   readonly uniqueEmails: number;
   readonly invalidRows: number;
   readonly blockedRows: number;
@@ -106,7 +138,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.022,
     lostShare: 0.016,
     rawLeadRows: 420,
-    businessAccounts: 388,
+    accountRange: { from: 0, to: 388 },
     uniqueEmails: 402,
     invalidRows: 9,
     blockedRows: 5,
@@ -125,7 +157,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.012,
     lostShare: 0.01,
     rawLeadRows: 610,
-    businessAccounts: 552,
+    accountRange: { from: 0, to: 552 },
     uniqueEmails: 588,
     invalidRows: 14,
     blockedRows: 8,
@@ -144,7 +176,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.016,
     lostShare: 0.013,
     rawLeadRows: 545,
-    businessAccounts: 498,
+    accountRange: { from: 500, to: 998 },
     uniqueEmails: 527,
     invalidRows: 12,
     blockedRows: 6,
@@ -163,7 +195,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.009,
     lostShare: 0.008,
     rawLeadRows: 588,
-    businessAccounts: 534,
+    accountRange: { from: 960, to: 1494 },
     uniqueEmails: 566,
     invalidRows: 13,
     blockedRows: 7,
@@ -182,7 +214,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.021,
     lostShare: 0.016,
     rawLeadRows: 232,
-    businessAccounts: 214,
+    accountRange: { from: 1450, to: 1664 },
     uniqueEmails: 226,
     invalidRows: 5,
     blockedRows: 3,
@@ -201,7 +233,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.008,
     lostShare: 0.007,
     rawLeadRows: 356,
-    businessAccounts: 327,
+    accountRange: { from: 1640, to: 1967 },
     uniqueEmails: 344,
     invalidRows: 8,
     blockedRows: 4,
@@ -220,7 +252,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.013,
     lostShare: 0.011,
     rawLeadRows: 401,
-    businessAccounts: 366,
+    accountRange: { from: 1950, to: 2316 },
     uniqueEmails: 389,
     invalidRows: 9,
     blockedRows: 5,
@@ -240,7 +272,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.028,
     lostShare: 0.02,
     rawLeadRows: 168,
-    businessAccounts: 154,
+    accountRange: { from: 0, to: 154 },
     uniqueEmails: 162,
     invalidRows: 4,
     blockedRows: 2,
@@ -260,7 +292,7 @@ const SEED: readonly PreviewSeedRow[] = [
     wonShare: 0.032,
     lostShare: 0.022,
     rawLeadRows: 96,
-    businessAccounts: 88,
+    accountRange: { from: 0, to: 88 },
     uniqueEmails: 93,
     invalidRows: 2,
     blockedRows: 1,
@@ -289,10 +321,12 @@ export interface PreviewLane {
   readonly ownerId: PersonId | null;
   readonly unassignedLabel: string | null;
   readonly hasMailbox: boolean;
+  /** Half-open account index range inside this brand's account space. */
+  readonly accountRange: AccountRange;
   readonly monthly: readonly PreviewMonthlyFlow[];
   readonly stock: {
     readonly rawLeadRows: number;
-    readonly businessAccounts: number;
+    readonly assignedAccounts: number;
     readonly uniqueEmails: number;
     readonly contactedTotal: number;
     readonly uncontactedTotal: number;
@@ -421,10 +455,11 @@ function buildLane(seed: PreviewSeedRow): PreviewLane {
     ownerId: seed.ownerId,
     unassignedLabel: seed.unassignedLabel ?? null,
     hasMailbox: seed.hasMailbox,
+    accountRange: seed.accountRange,
     monthly,
     stock: {
       rawLeadRows: seed.rawLeadRows,
-      businessAccounts: seed.businessAccounts,
+      assignedAccounts: rangeLength(seed.accountRange),
       uniqueEmails: seed.uniqueEmails,
       contactedTotal,
       uncontactedTotal,

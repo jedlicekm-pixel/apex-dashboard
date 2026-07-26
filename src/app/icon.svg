@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Apex Dashboard">
+  <title>Apex Dashboard</title>
+  <!--
+    Original mark for Apex Dashboard. Deliberately simple so it stays legible at
+    16 px: a solid rounded tile in the app's primary colour with a bold ascending
+    chevron. No external asset, no third-party logo, no network dependency.
+  -->
+  <defs>
+    <linearGradient id="apexIconBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7A78F5" />
+      <stop offset="100%" stop-color="#4F46D6" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#apexIconBg)" />
+  <path
+    d="M7 21.5 L13.4 15.1 L18 19.7 L26 11"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="3.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="26" cy="11" r="2.6" fill="#FFFFFF" />
+</svg>

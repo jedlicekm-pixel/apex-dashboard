@@ -14,8 +14,11 @@ import { BRANDS, getPerson, personDisplayName } from "@/server/config/brands";
 import { LEGACY_LEAD_SHEETS } from "@/server/config/legacy-sheets";
 import type { BrandId } from "@/server/domain";
 import type {
+  BrandFunnel,
   BrandPerformance,
+  BrandTrend,
   ConversionRate,
+  DashboardAccountMetrics,
   DashboardDataQuality,
   DashboardFilters,
   DashboardFlowMetrics,
@@ -28,7 +31,12 @@ import type {
   DashboardTrendPoint,
   OwnerPerformance,
 } from "@/server/dashboard/contract";
-import type { PreviewLane, PreviewMonthlyFlow } from "@/server/dashboard/preview/preview-dataset";
+import type {
+  AccountRange,
+  PreviewLane,
+  PreviewMonthlyFlow,
+} from "@/server/dashboard/preview/preview-dataset";
+import { rangeLength } from "@/server/dashboard/preview/preview-dataset";
 
 // ---------------------------------------------------------------------------
 // Period
@@ -167,9 +175,100 @@ export function laneFlowForMonths(
     .reduce((acc, m) => addFlow(acc, flowOfMonth(m)), EMPTY_FLOW);
 }
 
+// ---------------------------------------------------------------------------
+// Accounts — deduplicated by identity, never by summing counts
+// ---------------------------------------------------------------------------
+
+export const EMPTY_ACCOUNTS: DashboardAccountMetrics = {
+  uniqueAccounts: 0,
+  assignedAccounts: 0,
+  multiOwnerAccounts: 0,
+};
+
+/**
+ * Union length and doubly-covered length of a set of half-open ranges.
+ *
+ * Boundary sweep: cut at every endpoint, then count how many ranges cover each
+ * elementary segment. Deterministic and independent of input order, and it
+ * handles three or more overlapping owners correctly — which a pairwise
+ * subtraction would not.
+ */
+function coverage(ranges: readonly AccountRange[]): { union: number; multi: number } {
+  const points = [...new Set(ranges.flatMap((r) => [r.from, r.to]))].sort((a, b) => a - b);
+  let union = 0;
+  let multi = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const from = points[i]!;
+    const to = points[i + 1]!;
+    if (to <= from) continue;
+    let depth = 0;
+    for (const range of ranges) {
+      if (range.from <= from && range.to >= to) depth += 1;
+    }
+    if (depth >= 1) union += to - from;
+    if (depth >= 2) multi += to - from;
+  }
+  return { union, multi };
+}
+
+/** Length of `target` that at least one of `others` also covers. */
+function overlapWith(target: AccountRange, others: readonly AccountRange[]): number {
+  const clipped = others
+    .map((other) => ({
+      from: Math.max(other.from, target.from),
+      to: Math.min(other.to, target.to),
+    }))
+    .filter((range) => range.to > range.from);
+  return coverage(clipped).union;
+}
+
+/**
+ * Account metrics for a set of lanes.
+ *
+ * Account index spaces are PER BRAND, so ranges are grouped by brand before any
+ * set arithmetic — treating an Effitex index and a Replion index as the same
+ * identity would be meaningless. The per-brand results are then added, which is
+ * correct precisely because the identities are disjoint across brands.
+ */
+export function accountMetricsForLanes(
+  lanes: readonly PreviewLane[],
+): DashboardAccountMetrics {
+  const byBrand = new Map<BrandId, AccountRange[]>();
+  for (const lane of lanes) {
+    const list = byBrand.get(lane.brandId) ?? [];
+    list.push(lane.accountRange);
+    byBrand.set(lane.brandId, list);
+  }
+
+  let uniqueAccounts = 0;
+  let assignedAccounts = 0;
+  let multiOwnerAccounts = 0;
+  for (const ranges of byBrand.values()) {
+    const { union, multi } = coverage(ranges);
+    uniqueAccounts += union;
+    multiOwnerAccounts += multi;
+    for (const range of ranges) assignedAccounts += rangeLength(range);
+  }
+  return { uniqueAccounts, assignedAccounts, multiOwnerAccounts };
+}
+
+/**
+ * How many of one lane's accounts another owner of the same brand also works.
+ * Lets the owner table say "z toho N sdílených" instead of implying exclusivity.
+ */
+export function sharedAccountsForLane(
+  lane: PreviewLane,
+  allLanes: readonly PreviewLane[],
+): number {
+  const others = allLanes
+    .filter((other) => other !== lane && other.brandId === lane.brandId)
+    .map((other) => other.accountRange);
+  return overlapWith(lane.accountRange, others);
+}
+
 export const EMPTY_STOCK: DashboardStockMetrics = {
   rawLeadRows: 0,
-  businessAccounts: 0,
+  accounts: EMPTY_ACCOUNTS,
   uniqueEmails: 0,
   contactedTotal: 0,
   uncontactedTotal: 0,
@@ -180,26 +279,50 @@ export const EMPTY_STOCK: DashboardStockMetrics = {
   reviewItems: 0,
 };
 
-export function addStock(
-  a: DashboardStockMetrics,
-  b: DashboardStockMetrics,
-): DashboardStockMetrics {
-  return {
-    rawLeadRows: a.rawLeadRows + b.rawLeadRows,
-    businessAccounts: a.businessAccounts + b.businessAccounts,
-    uniqueEmails: a.uniqueEmails + b.uniqueEmails,
-    contactedTotal: a.contactedTotal + b.contactedTotal,
-    uncontactedTotal: a.uncontactedTotal + b.uncontactedTotal,
-    invalidRows: a.invalidRows + b.invalidRows,
-    blockedRows: a.blockedRows + b.blockedRows,
-    duplicateRows: a.duplicateRows + b.duplicateRows,
-    availableBrandLeads: a.availableBrandLeads + b.availableBrandLeads,
-    reviewItems: a.reviewItems + b.reviewItems,
-  };
-}
+/**
+ * Stock metrics for a set of lanes.
+ *
+ * There is deliberately no `addStock(a, b)` any more. Row counts add; account
+ * counts do NOT, and adding two per-owner account totals is exactly the bug that
+ * inflated the old headline figure. Every caller therefore passes the full lane
+ * set for the level it is reporting, so the account numbers are always derived
+ * from identities rather than accumulated.
+ */
+export function stockForLanes(lanes: readonly PreviewLane[]): DashboardStockMetrics {
+  let rawLeadRows = 0;
+  let uniqueEmails = 0;
+  let contactedTotal = 0;
+  let uncontactedTotal = 0;
+  let invalidRows = 0;
+  let blockedRows = 0;
+  let duplicateRows = 0;
+  let availableBrandLeads = 0;
+  let reviewItems = 0;
 
-export function laneStock(lane: PreviewLane): DashboardStockMetrics {
-  return { ...lane.stock };
+  for (const lane of lanes) {
+    rawLeadRows += lane.stock.rawLeadRows;
+    uniqueEmails += lane.stock.uniqueEmails;
+    contactedTotal += lane.stock.contactedTotal;
+    uncontactedTotal += lane.stock.uncontactedTotal;
+    invalidRows += lane.stock.invalidRows;
+    blockedRows += lane.stock.blockedRows;
+    duplicateRows += lane.stock.duplicateRows;
+    availableBrandLeads += lane.stock.availableBrandLeads;
+    reviewItems += lane.stock.reviewItems;
+  }
+
+  return {
+    rawLeadRows,
+    accounts: accountMetricsForLanes(lanes),
+    uniqueEmails,
+    contactedTotal,
+    uncontactedTotal,
+    invalidRows,
+    blockedRows,
+    duplicateRows,
+    availableBrandLeads,
+    reviewItems,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -318,7 +441,7 @@ export function buildBrandPerformance(
 ): BrandPerformance[] {
   return BRANDS.map((brand) => {
     const brandLanes = lanes.filter((l) => l.brandId === brand.id);
-    const stock = brandLanes.reduce((acc, l) => addStock(acc, laneStock(l)), EMPTY_STOCK);
+    const stock = stockForLanes(brandLanes);
     const flow = brandLanes.reduce(
       (acc, l) => addFlow(acc, laneFlowForMonths(l, months)),
       EMPTY_FLOW,
@@ -352,11 +475,56 @@ export function buildOwnerPerformance(
       brandId: lane.brandId,
       brandDisplayName: brandName.get(lane.brandId) ?? lane.brandId,
       hasMailbox: lane.hasMailbox,
-      stock: laneStock(lane),
+      // One lane on its own: unique == assigned, and nothing is multi-owner
+      // within a single owner. The sharing is reported separately.
+      stock: stockForLanes([lane]),
+      sharedAccounts: sharedAccountsForLane(lane, lanes),
       flow,
       rates: buildRates(flow),
     };
   });
+}
+
+/**
+ * Per-brand monthly series, for the side-by-side comparison on `/performance`.
+ * Reuses `buildTrend`, so a brand's series and the aggregate series can never be
+ * computed differently.
+ */
+export function buildTrendByBrand(
+  lanes: readonly PreviewLane[],
+  months: readonly string[],
+): BrandTrend[] {
+  return BRANDS.filter((brand) => lanes.some((lane) => lane.brandId === brand.id)).map(
+    (brand) => ({
+      brandId: brand.id,
+      displayName: brand.displayName,
+      points: buildTrend(
+        lanes.filter((lane) => lane.brandId === brand.id),
+        months,
+      ),
+    }),
+  );
+}
+
+/** Per-brand funnels, built by the same `buildFunnel` as the aggregate one. */
+export function buildFunnelByBrand(
+  lanes: readonly PreviewLane[],
+  months: readonly string[],
+): BrandFunnel[] {
+  return BRANDS.filter((brand) => lanes.some((lane) => lane.brandId === brand.id)).map(
+    (brand) => {
+      const brandLanes = lanes.filter((lane) => lane.brandId === brand.id);
+      const flow = brandLanes.reduce(
+        (acc, lane) => addFlow(acc, laneFlowForMonths(lane, months)),
+        EMPTY_FLOW,
+      );
+      return {
+        brandId: brand.id,
+        displayName: brand.displayName,
+        stages: buildFunnel(stockForLanes(brandLanes), flow),
+      };
+    },
+  );
 }
 
 export function buildDataQuality(stock: DashboardStockMetrics): DashboardDataQuality {
@@ -388,7 +556,7 @@ export function buildTotals(
   period: DashboardPeriod,
 ): DashboardTotals {
   const currentMonths = monthsInWindow(allMonths, period.months, 0);
-  const stock = lanes.reduce((acc, l) => addStock(acc, laneStock(l)), EMPTY_STOCK);
+  const stock = stockForLanes(lanes);
   const current = lanes.reduce(
     (acc, l) => addFlow(acc, laneFlowForMonths(l, currentMonths)),
     EMPTY_FLOW,

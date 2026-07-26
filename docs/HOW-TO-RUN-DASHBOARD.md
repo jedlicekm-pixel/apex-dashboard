@@ -180,14 +180,42 @@ záložek:
 | `http://localhost:3000/?period=12m` | všechny brandy, 12 měsíců |
 | `http://localhost:3000/?brand=effitex` | jen Effitex |
 | `http://localhost:3000/?brand=replion&period=3m` | jen Replion, 3 měsíce |
+| `http://localhost:3000/performance` | detail výkonu, všechny brandy, 6 měsíců |
+| `http://localhost:3000/performance?brand=effitex&period=12m` | detail výkonu jen pro Effitex, 12 měsíců |
 
 Podporované brandy: `effitex`, `replion`, `eniq`, `speekly`.
 Podporovaná období: `3m`, `6m`, `12m`. Neznámá hodnota se bezpečně ignoruje a
 použije se výchozí nastavení.
 
-Sekce výkonu (tabulka brandů, tabulka ownerů, datová kvalita) jsou ve spodní
-části téže stránky `/`. Route `/performance` je starší osobní analytika a tato
-fáze se jí nedotkla.
+## Dvě stránky, jedna data
+
+Přehled je rozdělený na dvě route, aby ani jedna nebyla tříobrazovkový scroll.
+Obě čtou **stejný snapshot ze stejné serverové derivace**, se stejnými filtry a
+stejným režimem dat — nejde o dvě různé implementace dashboardu:
+
+| Route | Odpovídá na otázku | Co obsahuje |
+|---|---|---|
+| `/` | „Jak se nám vede?" | KPI karty, souhrnný vývoj v čase, souhrnný funnel, tabulka brandů |
+| `/performance` | „Kde přesně?" | funnel po jednotlivých brandech, vývoj po brandech, tabulka ownerů, datová kvalita |
+
+Nic se mezi nimi nezdvojuje. Odkaz „Otevřít detail výkonu" ve spodní části `/`
+přenese aktuální filtry, odkaz „Zpět na hlavní přehled" na `/performance` je
+přenese zpět.
+
+## Účty vs. přiřazení — dvě různá čísla
+
+Jeden obchodní účet může vést více ownerů. Proto se v přehledu objevují dvě
+odlišná čísla a **nesmí se sčítat dohromady**:
+
+| Pojem | Kde | Význam |
+|---|---|---|
+| **Obchodní účty** (unikátní) | KPI karta na `/`, sloupec „Účty" v tabulce brandů | kolik účtů existuje; sdílený účet se počítá **jednou** |
+| **Přiřazené účty** | sloupec v tabulce ownerů na `/performance` | kolik je vazeb účet–owner; sdílený účet se počítá **za každého ownera** |
+| **Z toho sdílené** | sloupec v tabulce ownerů na `/performance` | kolik z účtů daného ownera vede zároveň někdo jiný |
+
+Součet sloupce „Přiřazené účty" proto může být **vyšší** než počet unikátních
+účtů v KPI. Není to chyba — je to celý smysl toho rozdělení. V ukázkových datech
+má Effitex 2 316 unikátních účtů, 2 491 přiřazení a 175 účtů s více ownery.
 
 ---
 
@@ -255,6 +283,46 @@ npm test            # automatické testy
 npm run typecheck   # kontrola typů
 npm run lint        # kontrola stylu kódu
 ```
+
+---
+
+# Jak si zobrazit prázdný stav
+
+Prázdný stav („Zdroj nepřipojen") je to, co uvidíš bez ukázkových dat. Nemusíš
+kvůli tomu upravovat `.env.local` — stačí proměnnou přebít pro jeden běh, protože
+hodnota z prostředí má přednost před `.env.local`:
+
+```powershell
+$env:DASHBOARD_PREVIEW_MODE = 'false'
+npx next dev -p 3100
+```
+
+Otevři `http://localhost:3100/`. Uvidíš pomlčky a text `DATA NEJSOU DOSTUPNÁ`,
+nikdy nuly. Po skončení proměnnou zruš, ať neovlivní další spuštění:
+
+```powershell
+Remove-Item Env:DASHBOARD_PREVIEW_MODE
+```
+
+Takhle můžou oba režimy běžet vedle sebe na dvou portech a jde je porovnat.
+
+---
+
+# První otevření `/cold-calling` je pomalé
+
+Starší část aplikace (`/cold-calling`) si při prvním otevření naseeduje ~32 800
+leadů ze souboru `public/seed/outreach-leady.csv` do prohlížeče a dosynchronizuje
+poznámky a barvy pipeline. Během toho se **vpravo dole objeví malé hlášky** o
+průběhu — to je správné chování a děje se to jen jednou; výsledek se uloží do
+IndexedDB prohlížeče.
+
+Tyto hlášky se **záměrně nezobrazují na `/` ani na `/performance`**. Dřív se tam
+objevovaly a překrývaly funnel, protože byly navěšené na kořenovou route z doby,
+kdy `/` byl osobní přehled. Nově jsou vázané na route, kam patří (viz
+`src/components/legacy/legacy-sync-routes.ts`).
+
+Pokud chceš mít dashboard rychle bez čekání, prostě `/cold-calling` neotevírej —
+firemní přehled na něm nezávisí.
 
 ---
 
@@ -373,6 +441,52 @@ npm run dev
 
 Next.js čte `.env.local` jen při startu. Zastav server (`Ctrl + C`) a spusť
 `npm run dev` znovu. Hot reload na tuto změnu nestačí.
+
+Pozor: pokud je stejná proměnná nastavená i v prostředí PowerShellu
+(`$env:DASHBOARD_PREVIEW_MODE`), **vyhrává prostředí** a `.env.local` se pro ni
+ignoruje. Zkontroluj to takto:
+
+```powershell
+$env:DASHBOARD_PREVIEW_MODE
+```
+
+Prázdný výstup znamená, že se použije hodnota z `.env.local`.
+
+## Vpravo dole se ukazují hlášky o importu
+
+Jsi na `/cold-calling`. Tam patří — viz *První otevření `/cold-calling` je
+pomalé* výše. Na `/` a `/performance` se zobrazovat nemají; kdyby se tam objevily,
+je to regrese a pokrývají ji testy v `tests/app/runtime-hygiene.test.ts`.
+
+## Vlevo dole svítí malý kolečkový odznak „N"
+
+To je vývojový indikátor Next.js, ne prvek dashboardu. Objevuje se jen v
+`npm run dev` a v produkčním buildu (`npm run start`) není. Proto je vidět i na
+screenshotech v `docs/previews/` — schválně se neskrývá, aby snímky odpovídaly
+skutečnému běhu.
+
+---
+
+# Co bylo ověřeno
+
+Přehled běží ověřeně bez chyb v konzoli na těchto šířkách okna: **1600 px,
+1366 px, 768 px a 390 px**, na `/` i na `/performance`. Stránka na žádné z nich
+neroluje do strany; široké tabulky mají vlastní vodorovný posuvník uvnitř své
+karty, což je záměr.
+
+Snímky ve `docs/previews/*-fixed.png` jsou z reálného běhu aplikace:
+
+| Soubor | Co zachycuje |
+|---|---|
+| `dashboard-overview-fixed.png` | `/` v preview režimu, 1600 px |
+| `dashboard-performance-fixed.png` | `/performance` v preview režimu, 1600 px |
+| `dashboard-mobile-fixed.png` | `/` na 390 px |
+| `dashboard-empty-state-fixed.png` | `/` bez preview režimu — prázdný stav |
+
+Snímky se pořizují na okně vysokém jako celý obsah stránky, aby se pevně
+ukotvené prvky (patička levého menu, plovoucí tlačítko asistenta) zobrazily tam,
+kde je uživatel skutečně vidí, a ne uprostřed obrázku. Nic se pro snímek
+neschovávalo ani nedopisovalo.
 
 Pozor také na to, že proměnné nastavené přímo v PowerShellu
 (`$env:DASHBOARD_PREVIEW_MODE = 'true'`) mají **přednost** před `.env.local`.

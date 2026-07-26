@@ -15,21 +15,21 @@ import {
   type DashboardSnapshot,
 } from "@/server/dashboard/contract";
 import {
-  addStock,
   buildBrandPerformance,
   buildDataQuality,
   buildFunnel,
+  buildFunnelByBrand,
   buildOwnerPerformance,
   buildRates,
   buildTotals,
   buildTrend,
-  EMPTY_STOCK,
+  buildTrendByBrand,
   filterLanes,
   filtersFrom,
-  laneStock,
   monthsInWindow,
   PERIOD_LABELS,
   resolvePeriod,
+  stockForLanes,
 } from "@/server/dashboard/derive";
 import {
   PREVIEW_IMPORT_RUN,
@@ -51,7 +51,8 @@ export function buildPreviewSnapshot(
   const lanes = filterLanes(PREVIEW_LANES, options.brandId);
 
   const totals = buildTotals(lanes, PREVIEW_MONTHS, period);
-  const stock = lanes.reduce((acc, l) => addStock(acc, laneStock(l)), EMPTY_STOCK);
+  // Account numbers come from the lane set, never from adding per-owner totals.
+  const stock = stockForLanes(lanes);
 
   return {
     source: {
@@ -75,6 +76,8 @@ export function buildPreviewSnapshot(
     owners: buildOwnerPerformance(lanes, windowMonths),
     trend: buildTrend(lanes, windowMonths),
     funnel: buildFunnel(stock, totals.current),
+    trendByBrand: buildTrendByBrand(lanes, windowMonths),
+    funnelByBrand: buildFunnelByBrand(lanes, windowMonths),
     dataQuality: buildDataQuality(stock),
     latestImportRun: { ...PREVIEW_IMPORT_RUN },
     availableBrands: BRANDS.map((b) => ({ id: b.id, displayName: b.displayName })),

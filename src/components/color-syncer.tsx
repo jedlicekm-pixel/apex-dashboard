@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isLegacySyncRoute } from "@/components/legacy/legacy-sync-routes";
 import { Check, Loader2, X } from "lucide-react";
 import { useAppStore } from "@/store/use-app-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -52,7 +53,7 @@ export function ColorSyncer() {
   const apply = useAppStore((s) => s.applyPipelineMap);
   const mark = useAppStore((s) => s.markSyncedPipelines);
   const pathname = usePathname();
-  const allowToast = pathname === "/";
+  const allowToast = isLegacySyncRoute(pathname);
   const [status, setStatus] = useState<
     "idle" | "loading" | "done" | "error"
   >("idle");

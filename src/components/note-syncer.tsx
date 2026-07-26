@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isLegacySyncRoute } from "@/components/legacy/legacy-sync-routes";
 import { Check, Loader2, X } from "lucide-react";
 import { useAppStore } from "@/store/use-app-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -54,7 +55,7 @@ export function NoteSyncer() {
   const applyNoteMap = useAppStore((s) => s.applyNoteMap);
   const mark = useAppStore((s) => s.markSyncedNotes);
   const pathname = usePathname();
-  const allowToast = pathname === "/";
+  const allowToast = isLegacySyncRoute(pathname);
   const [status, setStatus] = useState<
     "idle" | "loading" | "done" | "error"
   >("idle");

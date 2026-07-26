@@ -303,10 +303,15 @@ describe("aggregation consistency", () => {
 
   it("brand stock sums match the global stock", () => {
     const snapshot = previewSnapshot();
-    const accounts = snapshot.brands.reduce((s, b) => s + b.stock.businessAccounts, 0);
     const available = snapshot.brands.reduce((s, b) => s + b.stock.availableBrandLeads, 0);
-    expect(accounts).toBe(snapshot.totals!.stock.businessAccounts);
     expect(available).toBe(snapshot.totals!.stock.availableBrandLeads);
+    // Account identities are scoped per brand, so brand unique-account counts do
+    // add up to the global one — the sharing that needs deduplication happens
+    // between OWNERS of a brand, not between brands.
+    const unique = snapshot.brands.reduce((s, b) => s + b.stock.accounts.uniqueAccounts, 0);
+    const assigned = snapshot.brands.reduce((s, b) => s + b.stock.accounts.assignedAccounts, 0);
+    expect(unique).toBe(snapshot.totals!.stock.accounts.uniqueAccounts);
+    expect(assigned).toBe(snapshot.totals!.stock.accounts.assignedAccounts);
   });
 
   it("owner flow sums match the global totals", () => {

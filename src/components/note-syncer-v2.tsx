@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isLegacySyncRoute } from "@/components/legacy/legacy-sync-routes";
 import { Check, Loader2, X } from "lucide-react";
 import { useAppStore } from "@/store/use-app-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -62,7 +63,7 @@ export function NoteSyncerV2() {
   const pathname = usePathname();
   // Only the dashboard ("Přehled" at /) is allowed to render the toast.
   // Sync logic still runs on every page so data stays consistent.
-  const allowToast = pathname === "/";
+  const allowToast = isLegacySyncRoute(pathname);
   const allowRef = useRef(allowToast);
   useEffect(() => {
     allowRef.current = allowToast;

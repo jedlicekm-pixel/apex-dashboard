@@ -7,11 +7,8 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { CommandPalette } from "./command-palette";
 import { NAV_ITEMS } from "./nav-config";
-import { AutoImporter } from "@/components/auto-importer";
 import { CommandAgent, CommandAgentFab } from "@/components/command-agent";
-import { NoteSyncer } from "@/components/note-syncer";
-import { NoteSyncerV2 } from "@/components/note-syncer-v2";
-import { ColorSyncer } from "@/components/color-syncer";
+import { LegacyLeadSyncers } from "@/components/legacy/legacy-lead-syncers";
 import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -55,10 +52,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CommandPalette />
       <CommandAgent />
       <CommandAgentFab />
-      <AutoImporter />
-      <NoteSyncer />
-      <NoteSyncerV2 />
-      <ColorSyncer />
+      {/*
+        Legacy lead-data syncers are mounted only on the routes whose data they
+        maintain — see legacy-lead-syncers.tsx. They used to run on every page,
+        which parked sync toasts over the company dashboard and re-ran heavy
+        lead matching on a route that does not use that data at all.
+      */}
+      <LegacyLeadSyncers />
     </div>
   );
 }

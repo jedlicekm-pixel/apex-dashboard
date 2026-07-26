@@ -3,10 +3,21 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { AppShell } from "@/components/layout/app-shell";
 
+/**
+ * The icon comes from `src/app/icon.svg` via the App Router file convention, so
+ * Next injects the `<link rel="icon">` tag itself. `shortcut` is declared
+ * explicitly as well: without an icon link some browsers probe `/favicon.ico`,
+ * which this project does not ship, and that produced a 404 on every route.
+ */
 export const metadata: Metadata = {
-  title: "Apex OS — Osobní operační systém",
+  title: "Apex Dashboard",
+  applicationName: "Apex Dashboard",
   description:
-    "Premium osobní operační systém pro výkonné podnikatele.",
+    "Interní firemní dashboard pro řízení outreachu brandů Effitex, Replion, Eniq a Speekly.",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {

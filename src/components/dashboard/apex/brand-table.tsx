@@ -23,9 +23,10 @@ export function BrandTable({
       <CardHeader className="pb-3">
         <CardTitle>Výkon podle brandů</CardTitle>
         <CardDescription>
-          Účty a dostupné leady jsou stav k dnešnímu dni, ostatní hodnoty za
-          zvolené období. Poměr bez definovaného jmenovatele se zobrazuje jako
-          pomlčka, nikdy jako nula.
+          Účty jsou unikátní obchodní účty (sdílený účet se počítá jednou) a
+          spolu s dostupnými leady jde o stav k dnešnímu dni; ostatní hodnoty
+          jsou za zvolené období. Poměr bez definovaného jmenovatele se zobrazuje
+          jako pomlčka, nikdy jako nula.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-0">
@@ -94,7 +95,7 @@ export function BrandTable({
                         ) : null}
                       </span>
                     </th>
-                    <td className="px-3 py-3 text-right tabular">{num(brand.stock.businessAccounts)}</td>
+                    <td className="px-3 py-3 text-right tabular">{num(brand.stock.accounts.uniqueAccounts)}</td>
                     <td className="px-3 py-3 text-right tabular">{num(brand.stock.availableBrandLeads)}</td>
                     <td className="px-3 py-3 text-right tabular">{num(brand.flow.contacted)}</td>
                     <td className="px-3 py-3 text-right tabular">{num(brand.flow.replies)}</td>

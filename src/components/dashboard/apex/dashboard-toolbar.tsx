@@ -16,14 +16,20 @@ import { num } from "./format";
  * than decorative.
  */
 
+/**
+ * Filters are links, so they are computed on the server. `basePath` keeps the
+ * same toolbar usable from both `/` and `/performance` without either page
+ * re-implementing the query-string rule.
+ */
 function buildHref(params: {
+  basePath: string;
   brandId: string | null;
   periodId: string;
 }): string {
   const search = new URLSearchParams();
   if (params.brandId) search.set("brand", params.brandId);
   search.set("period", params.periodId);
-  return `/?${search.toString()}`;
+  return `${params.basePath}?${search.toString()}`;
 }
 
 function Pill({
@@ -63,7 +69,18 @@ const SOURCE_STYLE: Record<
   error: { icon: AlertTriangle, badge: "destructive" },
 };
 
-export function DashboardToolbar({ snapshot }: { snapshot: DashboardSnapshot }) {
+export function DashboardToolbar({
+  snapshot,
+  basePath = "/",
+  title = "Apex Dashboard",
+  subtitle = "Firemní přehled outreachu napříč brandy Effitex, Replion, Eniq a Speekly.",
+}: {
+  snapshot: DashboardSnapshot;
+  /** Route the filter links point back to. */
+  basePath?: string;
+  title?: string;
+  subtitle?: string;
+}) {
   const { source, filters, period, availableBrands, availablePeriods, latestImportRun } = snapshot;
   const style = SOURCE_STYLE[source.mode];
   const SourceIcon = style.icon;
@@ -90,10 +107,8 @@ export function DashboardToolbar({ snapshot }: { snapshot: DashboardSnapshot }) 
       {/* --- Title + filters --------------------------------------------- */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-tight">Apex Dashboard</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Firemní přehled outreachu napříč brandy Effitex, Replion, Eniq a Speekly.
-          </p>
+          <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +120,7 @@ export function DashboardToolbar({ snapshot }: { snapshot: DashboardSnapshot }) 
             {availablePeriods.map((p) => (
               <Pill
                 key={p.id}
-                href={buildHref({ brandId: filters.brandId, periodId: p.id })}
+                href={buildHref({ basePath, brandId: filters.brandId, periodId: p.id })}
                 active={filters.periodId === p.id}
               >
                 {p.label.replace("Posledních ", "").replace("Poslední ", "")}
@@ -119,7 +134,7 @@ export function DashboardToolbar({ snapshot }: { snapshot: DashboardSnapshot }) 
             aria-label="Brand"
           >
             <Pill
-              href={buildHref({ brandId: null, periodId: filters.periodId })}
+              href={buildHref({ basePath, brandId: null, periodId: filters.periodId })}
               active={filters.brandId === null}
             >
               Všechny brandy
@@ -127,7 +142,7 @@ export function DashboardToolbar({ snapshot }: { snapshot: DashboardSnapshot }) 
             {availableBrands.map((b) => (
               <Pill
                 key={b.id}
-                href={buildHref({ brandId: b.id, periodId: filters.periodId })}
+                href={buildHref({ basePath, brandId: b.id, periodId: filters.periodId })}
                 active={filters.brandId === b.id}
               >
                 {b.displayName}

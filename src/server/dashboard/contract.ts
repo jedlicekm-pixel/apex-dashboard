@@ -98,14 +98,41 @@ export interface DashboardFilters {
 // ---------------------------------------------------------------------------
 
 /**
+ * Account counts, kept as three DIFFERENT numbers on purpose.
+ *
+ * One business account can be worked by several owners, so "how many accounts do
+ * we have" and "how many account–owner relationships are there" are not the same
+ * question. Collapsing them into a single `businessAccounts` field is what made
+ * the old total inflated: it summed per-owner counts and therefore counted a
+ * shared account once per owner.
+ *
+ * Deduplication happens on account identity in the data layer (see
+ * `derive.ts#accountMetricsForLanes`), not by dividing or estimating in the UI.
+ */
+export interface DashboardAccountMetrics {
+  /**
+   * Distinct account identities in scope. A shared account counts ONCE.
+   * This is the headline "obchodní účty" figure.
+   */
+  readonly uniqueAccounts: number;
+  /**
+   * Account–owner relationships. A shared account counts once PER owner, so
+   * this can legitimately exceed `uniqueAccounts`.
+   */
+  readonly assignedAccounts: number;
+  /** Distinct accounts assigned to more than one owner. */
+  readonly multiOwnerAccounts: number;
+}
+
+/**
  * STOCK metrics — a position "as of" the snapshot, not a sum over the period.
  * Changing the period does not change them; the UI labels them accordingly.
  */
 export interface DashboardStockMetrics {
   /** Source rows. NOT a count of unique companies. */
   readonly rawLeadRows: number;
-  /** Distinct outreach targets (accounts). */
-  readonly businessAccounts: number;
+  /** Deduplicated account counts. See `DashboardAccountMetrics`. */
+  readonly accounts: DashboardAccountMetrics;
   readonly uniqueEmails: number;
   /** All-time contacted rows. */
   readonly contactedTotal: number;
@@ -184,6 +211,12 @@ export interface OwnerPerformance {
   readonly brandDisplayName: string;
   readonly hasMailbox: boolean;
   readonly stock: DashboardStockMetrics;
+  /**
+   * How many of this owner's assigned accounts are also assigned to at least
+   * one other owner of the same brand. Lets the owner table say "z toho X
+   * sdílených" instead of implying every row is exclusive.
+   */
+  readonly sharedAccounts: number;
   readonly flow: DashboardFlowMetrics;
   readonly rates: DashboardRates;
 }
@@ -221,6 +254,18 @@ export interface DashboardFunnelStage {
   readonly ofPool: number | null;
 }
 
+export interface BrandTrend {
+  readonly brandId: BrandId;
+  readonly displayName: string;
+  readonly points: readonly DashboardTrendPoint[];
+}
+
+export interface BrandFunnel {
+  readonly brandId: BrandId;
+  readonly displayName: string;
+  readonly stages: readonly DashboardFunnelStage[];
+}
+
 export interface DashboardDataQuality {
   readonly rawLeadRows: number;
   readonly uniqueEmails: number;
@@ -248,6 +293,13 @@ export interface DashboardSnapshot {
   readonly owners: readonly OwnerPerformance[];
   readonly trend: readonly DashboardTrendPoint[];
   readonly funnel: readonly DashboardFunnelStage[];
+  /**
+   * Per-brand monthly series and per-brand funnels. Used by `/performance` for
+   * side-by-side comparison, which the aggregated `trend` and `funnel` cannot
+   * show. Derived by the same functions, so no second model exists.
+   */
+  readonly trendByBrand: readonly BrandTrend[];
+  readonly funnelByBrand: readonly BrandFunnel[];
   readonly dataQuality: DashboardDataQuality | null;
   readonly latestImportRun: ImportRunSummary | null;
   /** Brands offered in the filter, always all four. */

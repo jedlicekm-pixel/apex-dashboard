@@ -230,6 +230,37 @@ Report separately: source rows · unique e-mails · accounts (companies) ·
 organisation domains · brand leads · duplicates · ambiguous records. A row count
 is not an account count.
 
+### An account can have several owners — never add account counts
+One business account may be worked by more than one owner, so three different
+numbers exist and each answers a different question:
+
+| Field | Question | Rule |
+|---|---|---|
+| `accounts.uniqueAccounts` | how many accounts are there? | a shared account counts **once** |
+| `accounts.assignedAccounts` | how many account–owner relationships? | a shared account counts **once per owner** |
+| `accounts.multiOwnerAccounts` | how many accounts are shared? | distinct accounts with ≥ 2 owners |
+
+Hard rules:
+
+- **Never sum per-owner account counts into a total.** That is exactly the bug
+  that inflated the old headline figure. There is deliberately no `addStock()`
+  helper any more; aggregates call `stockForLanes(lanes)` with the full lane set
+  for the level being reported, so account numbers are always derived from
+  identities rather than accumulated. Row counts add; account counts do not.
+- Deduplicate on **account identity** in the data layer
+  (`derive.ts#accountMetricsForLanes`). Never divide, estimate or scale in the
+  UI to compensate for double counting.
+- Identity spaces are **per brand**. Group by brand before any set arithmetic —
+  an Effitex account index and a Replion account index are different accounts.
+- Handle three or more owners on one account correctly. The boundary sweep in
+  `coverage()` does; pairwise subtraction does not.
+- Flow metrics (contacted, replies, interest, meetings, clients) are **never**
+  touched by the account model. Sharing an account does not duplicate an e-mail.
+- In the UI, name the two figures differently — "Obchodní účty" (unique) vs
+  "Přiřazené účty" + "Z toho sdílené" (per owner) — and say so in the card
+  description. A column that can legitimately sum higher than the KPI must
+  explain why on screen, not only in the code.
+
 ### No data ≠ zero
 A metric with no evidence returns
 `{ status: "NOT_RECORDED", value: null, reason }`. Never estimate. Clients,
@@ -331,7 +362,58 @@ UI files — a version mismatch, not a finding.
 
 ---
 
-## 10. Working conventions
+## 10. Client runtime rules
+
+These exist because each one was a real defect, not a hypothetical.
+
+### `"use client"` does not stop server execution
+A module marked `"use client"` still runs during SSR. Anything that touches a
+browser-only global must guard at the **call site**, with `typeof`:
+
+```ts
+typeof window !== "undefined" && typeof indexedDB !== "undefined"
+```
+
+The zustand store is created at module scope, so `persist` rehydrates on the
+server too: `getItem` → `onRehydrateStorage` → `setHydrated(true)` → a state
+change → a persist write → `setItem`. Every one of those entry points must be
+server-safe. On the server the storage adapter is an honest no-op: reads return
+`null` (never fabricated state), writes resolve without pretending to persist.
+
+### Never reject a promise the caller cannot handle
+The old `setItem` rethrew `ReferenceError: indexedDB is not defined`, which
+surfaced as an `unhandledRejection` on every render. Report a failure only when
+nothing worked: if the localStorage fallback did persist the value, resolve.
+Equally, do not swallow a genuine failure — an empty `catch` is not a fix.
+
+### Never change the IndexedDB database or store name
+Persistence uses `idb-keyval`'s **default** store, which pins the database name
+to `keyval-store` and the object store to `keyval`. Passing a custom store, or
+introducing `createStore(...)`, silently moves every existing user's data to a
+different database and looks like data loss. `tests/lib/idb-storage-browser.test.ts`
+asserts the call shape for this reason.
+
+### Legacy one-shot syncers belong to their own route
+`AutoImporter`, `NoteSyncer`, `NoteSyncerV2` and `ColorSyncer` seed and reconcile
+~32 800 legacy leads. They mount only on the routes listed in
+`src/components/legacy/legacy-sync-routes.ts` (currently `/cold-calling`), via
+`LegacyLeadSyncers`. Do not mount them in the app shell again: they used to gate
+their notices on `pathname === "/"` from the era when `/` was the personal
+overview, so two of them stacked on top of each other over the company funnel.
+
+Fix problems like that in the runtime. Do not hide UI with CSS, do not remove
+DOM nodes, and never disable an error overlay instead of fixing the error.
+
+### One dashboard implementation, two depths
+`/` and `/performance` both render the same `DashboardSnapshot` from the same
+server derivation, with the same filters and the same source modes. `/` answers
+"how are we doing", `/performance` answers "where exactly", and nothing is
+duplicated between them. Do not add a second dashboard, a second data model, or
+a page that re-derives a metric the contract already defines.
+
+---
+
+## 11. Working conventions
 
 - Keep business logic on the server; components render.
 - Prefer the smallest safe change. Document the reasoning for any significant

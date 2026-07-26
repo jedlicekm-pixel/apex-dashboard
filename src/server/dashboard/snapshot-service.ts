@@ -84,6 +84,8 @@ function buildNonFigureSnapshot(
     owners: [],
     trend: [],
     funnel: [],
+    trendByBrand: [],
+    funnelByBrand: [],
     dataQuality: null,
     latestImportRun: null,
     availableBrands: BRANDS.map((b) => ({ id: b.id, displayName: b.displayName })),

@@ -102,31 +102,15 @@ export function computeKpis(
   };
 }
 
-/** Hour x weekday performance matrix from a deterministic distribution of calls. */
-export function performanceHeatmap(metrics: DayMetric[]) {
-  // 7 weekdays x 12 working hours (8..19)
-  const hours = Array.from({ length: 12 }, (_, i) => i + 8);
-  const grid: { day: number; hour: number; value: number }[] = [];
-  const byDow: Record<number, number> = {};
-  for (const m of metrics.slice(-90)) {
-    const dow = new Date(m.date).getDay();
-    byDow[dow] = (byDow[dow] || 0) + m.calls;
-  }
-  for (let day = 0; day < 7; day++) {
-    const base = byDow[day] || 0;
-    hours.forEach((hour) => {
-      // bell-ish curve peaking late morning + mid afternoon
-      const morning = Math.exp(-Math.pow(hour - 10.5, 2) / 5);
-      const afternoon = Math.exp(-Math.pow(hour - 15, 2) / 6);
-      const weight = morning + afternoon * 0.85;
-      grid.push({ day, hour, value: Math.round((base / 90) * weight * 6) });
-    });
-  }
-  return { hours, grid };
-}
-
-export function statusBreakdown(leads: Lead[]) {
-  const map: Record<string, number> = {};
-  for (const l of leads) map[l.status] = (map[l.status] || 0) + 1;
-  return Object.entries(map).map(([name, value]) => ({ name, value }));
-}
+/*
+ * Removed with the personal-analytics `/performance` page:
+ *
+ *   performanceHeatmap()  Its only consumer was `components/performance/
+ *                         perf-heatmap.tsx`. It did not measure anything — it
+ *                         SYNTHESISED an hour × weekday matrix by spreading a
+ *                         daily call count over a hard-coded bell curve, so the
+ *                         "best calling hours" it drew were an artefact of the
+ *                         formula, not of any data.
+ *
+ *   statusBreakdown()     Had no consumer anywhere in the repository.
+ */
