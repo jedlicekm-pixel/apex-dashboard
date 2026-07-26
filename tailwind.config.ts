@@ -1,4 +1,10 @@
 import type { Config } from "tailwindcss";
+// Imported as ESM rather than via require(): Node 24 loads this .ts config
+// through its native TypeScript path, where `require` is not defined, and
+// `next dev` crashed on the first CSS compile with
+// "ReferenceError: require is not defined". Pre-existing issue, unrelated to
+// the dashboard work — fixed here because the dev server cannot start without it.
+import tailwindcssAnimate from "tailwindcss-animate";
 
 const config: Config = {
   darkMode: ["class"],
@@ -93,7 +99,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [tailwindcssAnimate],
 };
 
 export default config;

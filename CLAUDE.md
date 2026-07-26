@@ -76,7 +76,26 @@ not an executed migration.
 No sending, no drafts, no mailbox mutation, no Calendly sync — model and tests
 only.
 
-### 2.5 A benchmark is never a result
+### 2.5 Preview data is never a fallback
+
+The main dashboard has a development-only preview mode, gated by
+`DASHBOARD_PREVIEW_MODE=true` (that exact string — anything else is OFF).
+
+- Preview numbers are **invented**. They exist to develop and review the UI.
+- The gate in `src/server/dashboard/preview-mode.ts` is the ONLY way in.
+- A missing source, a failed source, a database error or any other failure must
+  **never** reach for preview data. Missing → `unavailable`, broken → `error`,
+  both render the empty state with no figures at all.
+- Preview must never weaken authentication, connect a mailbox, start an import,
+  or write to Sheets or a database.
+- Do not enable it in a production environment.
+
+Enforced by `tests/dashboard/preview-mode.test.ts`,
+`tests/dashboard/snapshot.test.ts` and `tests/dashboard/preview-isolation.test.ts`
+(the last one also fails if the dashboard data layer ever gains a write, a
+`fetch`, or an import of the Sheets transport).
+
+### 2.6 A benchmark is never a result
 
 Business-supplied benchmark figures live in `src/server/metrics/benchmark.ts`.
 They are a verification sample. **Never** render one as a production figure and
